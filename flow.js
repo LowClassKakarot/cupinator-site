@@ -280,7 +280,8 @@ function cutView(d) {                                // the day as it stood at F
       c.reads = keys.length ? v.reads_at[keys[keys.length - 1]] : null;
       o[sc] = c;
     }
-    o.levels = levelsAt(tk.levels, o.zero.t, o.zero.price, cutT);
+    const pv = o.zero && o.zero.t.length ? o.zero : o.all;
+    o.levels = levelsAt(tk.levels, pv.t, pv.price, cutT);
     out.tickers[name] = o;
   }
   return out;
@@ -304,6 +305,37 @@ function pastBar(d) {
   return [days, rp, h("div", { class: "zhint" }, "Replay shows only what was known at that time: the charts stop there, the reads are the ones from then (saved every 15 minutes), and today's high and low are as they stood.")];
 }
 
+// ---- Confluence: each ticker's lean in stock terms (VIX and UUP flipped), next to the main ticker's own ----
+const leanWord = x => x > 0 ? "▲ up" : x < 0 ? "▼ down" : "– none";
+function confluenceBox(d, G) {
+  const rows = G.main.concat(G.confluence).filter(n => d.tickers[n]);
+  if (rows.length < 2 || !G.confluence.some(n => d.tickers[n])) return null;
+  const mainT = G.main.includes(F.ticker) ? F.ticker : "SPX";
+  const leanOf = (n, scope) => {
+    const t = d.tickers[n], sc = scope === "zero" && t.zero && t.zero.t && t.zero.t.length ? "zero" : "all";
+    const r = (t[sc] || {}).reads || {}, flip = G.inverse.includes(n) ? -1 : 1;
+    const p = r.premium ? (r.premium.lean || 0) : null, g = r.greeks ? (r.greeks.lean || 0) : null;
+    const both = [p, g].filter(x => x), stock = both.length && both.every(x => x === both[0]) ? both[0] * flip : 0;
+    return { p, g, flip, stock, mixed: both.length === 2 && both[0] !== both[1], as: (r.premium || r.greeks || {}).as_of, sc };
+  };
+  const me = leanOf(mainT, F.scope);
+  const conf = G.confluence.filter(n => d.tickers[n]).map(n => [n, leanOf(n, "all")]);
+  const agree = conf.filter(([, x]) => me.stock && x.stock === me.stock).length;
+  const against = conf.filter(([, x]) => me.stock && x.stock === -me.stock).length;
+  const sum = me.stock ? `${mainT} leans ${me.stock > 0 ? "up" : "down"}: ${agree} of ${conf.length} confluence tickers lean the same way, ${against} the other way.`
+    : `${mainT} has no clear lean right now (${me.mixed ? "premium and Greeks disagree" : "flat"}).`;
+  const tr = (n, x, main) => h("tr", { class: main ? "flv-now" : "" }, h("td", {}, n + (x.flip < 0 ? " (flipped)" : "")),
+    h("td", {}, x.p === null ? "n/a" : leanWord(x.p)), h("td", {}, x.g === null ? "n/a" : leanWord(x.g)),
+    h("td", {}, x.mixed ? "mixed" : leanWord(x.stock)), h("td", {}, x.as || "–"));
+  return h("section", { class: "panel", "aria-label": "Confluence" },
+    h("div", { class: "head" }, h("h2", {}, "Confluence"), h("span", { class: "sub" }, "all expirations for the confluence tickers")),
+    h("p", { class: "fread-what", style: "margin:8px 0" }, sum),
+    h("div", { class: "scroll" }, h("table", { class: "ftable mono fread-t" },
+      h("thead", {}, h("tr", {}, ["Ticker", "Premium", "Greeks", "For stocks", "As of"].map(x => h("th", {}, x)))),
+      h("tbody", {}, [tr(mainT, me, true), ...conf.map(([n, x]) => tr(n, x, false))]))),
+    h("div", { class: "fread-note" }, "Each ticker's own premium and Greeks reads (last 10 minutes). \"For stocks\" is their lean when both agree; VIX and UUP usually move against stocks, so theirs is flipped. Whether these lead SPX, SPY and QQQ has not been measured yet."));
+}
+
 function render() {
   const d = (F.past ? cutView(F.data) : F.data) || {}, app = $("#app");
   for (const k in CH) delete CH[k];
@@ -313,12 +345,18 @@ function render() {
   if (d.error) { app.append(h("div", { class: "banner err" }, d.error)); return; }
   const names = Object.keys(d.tickers || {});
   if (!names.includes(F.ticker)) F.ticker = names[0];
-  const tk = d.tickers[F.ticker], v = tk[F.scope], other = tk[F.scope === "zero" ? "all" : "zero"];
+  const G = d.groups || { main: ["SPY", "SPX", "QQQ"], confluence: [], inverse: [] };
+  const tk = d.tickers[F.ticker], hasZero = !!(tk.zero && tk.zero.t && tk.zero.t.length);
+  const sc = F.scope === "zero" && !hasZero ? "all" : F.scope;              // no 0DTE for this ticker: all expirations
+  const v = tk[sc], other = tk[sc === "zero" ? "all" : "zero"];
   const warn = F.past ? null : ageBanner(d); if (warn) app.append(warn);
   app.append(h("div", { class: "row", style: "align-items:center;gap:10px 16px" },
-    seg("Ticker", ["SPY", "SPX", "QQQ"].filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); }),
-    seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], F.scope, id => { F.scope = id; store("cup.flow.s", id); render(); }),
-    h("span", { class: "sub" }, `Showing: ${F.ticker} · ${SCOPE[F.scope]} · running totals since 09:30 ET · ${v.source}`)));
+    seg("Ticker", G.main.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); }),
+    G.confluence.some(n => names.includes(n)) ? h("div", { class: "row", style: "align-items:center;gap:6px" }, h("span", { class: "k" }, "Confluence"),
+      seg("Confluence ticker", G.confluence.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); })) : null,
+    hasZero ? seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
+    h("span", { class: "sub" }, `Showing: ${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`)));
+  app.append(confluenceBox(d, G));
   app.append(h("div", { class: "zrow" }, zoomButtons("Zoom the charts", f => zoomAt(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
     h("span", { class: "zhint" }, "Drag a chart to move through the day · pinch or scroll to zoom · double-tap to reset. All the charts move together.")));
   const lv = tk.levels || { list: [], near: {} };
@@ -338,9 +376,9 @@ function render() {
   const hasPrem = v.calls.some(x => x !== null);
   const calls = last(v.calls), puts = last(v.puts), net = hasPrem ? calls + puts : null;
   const perMin = v.vol.map((x, i) => Math.max(0, x - (i ? v.vol[i - 1] : 0)));
-  const share = F.scope === "zero" && last(other.vol) ? `${Math.round(100 * last(v.vol) / last(other.vol))}% of all volume is 0DTE` : "";
+  const share = sc === "zero" && other && last(other.vol) ? `${Math.round(100 * last(v.vol) / last(other.vol))}% of all volume is 0DTE` : "";
   app.append(h("section", { class: "panel", "aria-label": "Premium" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} premium · ${SCOPE[F.scope]}`), h("span", { class: "sub" }, share)),
+    h("div", { class: "head" }, h("h2", {}, `${F.ticker} premium · ${SCOPE[sc]}`), h("span", { class: "sub" }, share)),
     h("div", { class: "fstats" }, stat("Net calls", short(calls, true)), stat("Net puts", short(puts, true)), stat("Net", short(net, true)),
       stat("Volume", last(v.vol) === null ? "n/a" : last(v.vol).toLocaleString("en-US")),
       stat("Side unknown", last(v.unk) === null ? "n/a" : Math.round(100 * last(v.unk)) + "%")),
@@ -352,7 +390,7 @@ function render() {
     h("div", { class: "fbox", id: "c-prem" }),
     readBox("Premium read", (v.reads || {}).premium)));
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[F.scope]}`)),
+    h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[sc]}`)),
     h("div", { class: "fstats" }, stat("Delta, by direction", short(last(v.delta)) + " shares"), stat("Vega, bought − sold", short(last(v.vega))),
       stat("Vega traded", short(last(v.vtraded), "plain"))),
     h("div", { class: "k", style: "margin-top:10px" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" }),
