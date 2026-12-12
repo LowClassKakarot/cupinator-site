@@ -125,7 +125,8 @@ function draw(id) {
       for (let i = 0; i < w.t.length; i++) {
         if (w.v[i] === null || w.v[i] === undefined) continue;
         const x0 = x(minOf(w.t[i])), x1 = i + 1 < w.t.length ? x(minOf(w.t[i + 1])) : x(Math.max(minOf(w.t[i]), minOf(o.t[o.t.length - 1])));
-        const wy = y(w.v[i]); d += (d ? "L" : "M") + x0.toFixed(1) + " " + wy.toFixed(1) + "L" + x1.toFixed(1) + " " + wy.toFixed(1); lastY = wy;
+        const wy = y(w.v[i]), moves = i + 1 < w.t.length && w.v[i + 1] !== w.v[i];   // flat pieces, no jump lines
+        d += "M" + x0.toFixed(1) + " " + wy.toFixed(1) + "L" + (moves ? x1 - 2 : x1).toFixed(1) + " " + wy.toFixed(1); lastY = wy;
       }
       if (!d) continue;
       g.append(s("path", { d, fill: "none", stroke: st.c, "stroke-width": st.w, "stroke-dasharray": st.dash, opacity: 0.9 }));
@@ -216,7 +217,7 @@ function levelBox(lv) {
     h("details", {}, h("summary", { style: "cursor:pointer" }, "All levels"),
       h("div", { class: "scroll" }, h("table", { class: "ftable mono fread-t" },
         h("thead", {}, h("tr", {}, ["Level", "Price", "From price"].map(x => h("th", {}, x)))), h("tbody", {}, rows)))),
-    lv.walls_src ? h("div", { class: "fread-note" }, `Walls: the strike with the most call (or put) gamma within 3% of price, from open interest unless marked "volume". Source: ${lv.walls_src}, last at ${lv.walls_at} ET, every 5 minutes. Our backtests found price was not pulled to walls more than chance.`) : null,
+    lv.walls_src ? h("div", { class: "fread-note" }, `Walls: the strike with the most call (or put) gamma within 3% of price, from open interest unless marked "volume". A wall moves only when another strike has 10% more gamma. Source: ${lv.walls_src}, last at ${lv.walls_at} ET, every 5 minutes. Our backtests found price was not pulled to walls more than chance.`) : null,
     h("div", { class: "fread-note" }, `Facts about price, not targets. Add your own levels in ${lv.file} on the PC, one per line, e.g. "SPX 6850 call wall".`));
 }
 
@@ -361,7 +362,8 @@ function render() {
     levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], empty: "No price saved for this day yet." });
   chart($("#c-prem"), { t: v.t, label: "Net call and net put premium", money: true, height: 300, bars: perMin, price: v.price,
     series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],
-    empty: "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
+    empty: F.past ? "The 0DTE premium lines were not collected for this day (Unusual Whales only serves the trade tape for the latest day). To rebuild them from ThetaData, run scripts\\flow_read.py --backfill --yes on the PC, then restart the publisher. The Greeks below are there."
+      : "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
   chart($("#c-delta"), { t: v.t, label: "Delta by direction", height: 190, series: [{ name: "Delta, by direction", color: C_LINE, vals: v.delta }] });
   chart($("#c-vega"), { t: v.t, label: "Vega bought minus sold", height: 190, series: [{ name: "Vega, bought − sold", color: C_LINE, vals: v.vega }] });
   const pick = v.t.map((t, i) => i).filter(i => v.t[i].endsWith(":00") || v.t[i].endsWith(":30") || i === v.t.length - 1);
