@@ -40,6 +40,7 @@ function render() {
   const cols = "minmax(76px,96px) minmax(180px,1fr) 70px 86px 56px 80px 80px 74px 90px 104px";
   app.append(h("section", { class: "panel", "aria-label": "Test results" },
     h("div", { class: "head" }, h("h2", {}, "Every test, scored the same way"), h("span", { class: "sub" }, "Click a row for its months, breakdowns and exits")),
+    tests.length ? h("div", { class: "swipe" }, "Swipe the table sideways for more columns →") : null,
     tests.length ? h("div", { class: "scroll", style: "margin-top:10px" }, h("div", { class: "tbl", style: "min-width:1100px" },
       h("div", { class: "tr th", style: `grid-template-columns:${cols}` }, ["STEP", "TEST", "TRADES", "AVG " + B.cost, "WIN", "1ST HALF", "2ND HALF", "MONTHS ↑", "SHUFFLE", "RESULT"].map(x => h("span", {}, x))),
       tests.map(t => {

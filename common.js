@@ -105,3 +105,67 @@ function topbar(active, metaKids) {
     h("div", { class: "brand" }, h("h1", {}, "Cupinator"), nav),
     h("div", { class: "meta", id: "meta" }, [...(metaKids || []), h("button", { class: "pill", style: "background:none;cursor:pointer", title: "Forget the passphrase on this device", onclick: lockSite }, "LOCK")]));
 }
+// Drag, pinch and wheel on one element. cb: onPan(dx, dy), onZoom(factor, [x, y]) (factor > 1 = zoom out),
+// onHover([x, y]), onTap([x, y]), onLeave(), onReset() (double tap / double click). A one-finger vertical swipe still
+// scrolls the page (touch-action pan-y) unless cb.lock() says the view is zoomed in and wants every direction.
+function gestures(el, cb) {
+  const pts = new Map();
+  let mode = null, start = null, moved = false, dist = 0, mid = null, lastTap = 0;
+  const pos = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const lockNow = () => { el.style.touchAction = cb.lock && cb.lock() ? "none" : "pan-y"; };
+  const pair = () => { const [a, b] = [...pts.values()]; return [Math.hypot(a[0] - b[0], a[1] - b[1]), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]]; };
+  lockNow();
+  el.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pts.set(e.pointerId, pos(e));
+    if (pts.size === 1) { start = pos(e); moved = false; mode = "one"; }
+    else if (pts.size === 2) { [dist, mid] = pair(); mode = "pinch"; moved = true; try { for (const id of pts.keys()) el.setPointerCapture(id); } catch (x) { } }
+  });
+  el.addEventListener("pointermove", e => {
+    const p = pos(e);
+    if (!pts.has(e.pointerId)) { if (e.pointerType === "mouse" && cb.onHover) cb.onHover(p); return; }
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, p);
+    if (mode === "pinch" && pts.size >= 2) {
+      const [d, m] = pair();
+      if (dist > 0 && d > 0 && cb.onZoom) cb.onZoom(dist / d, m);
+      if (cb.onPan) cb.onPan(m[0] - mid[0], m[1] - mid[1]);
+      dist = d; mid = m;
+      return;
+    }
+    if (mode !== "one") return;
+    if (!moved && Math.hypot(p[0] - start[0], p[1] - start[1]) > 6) {
+      moved = true;
+      try { el.setPointerCapture(e.pointerId); } catch (x) { }
+      if (cb.onLeave) cb.onLeave();
+    }
+    if (moved) { if (cb.onPan) cb.onPan(p[0] - prev[0], p[1] - prev[1]); }
+    else if (cb.onHover) cb.onHover(p);
+  });
+  const up = e => {
+    if (!pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    pts.delete(e.pointerId);
+    if (mode === "one" && !moved && e.type === "pointerup") {
+      const now = Date.now();
+      if (now - lastTap < 320 && cb.onReset) cb.onReset(); else if (cb.onTap) cb.onTap(p);
+      lastTap = now;
+    }
+    if (moved) { el.dataset.dragged = "1"; setTimeout(() => { delete el.dataset.dragged; }, 0); }
+    mode = pts.size ? "after" : null;
+    lockNow();
+  };
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+  el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !pts.size && cb.onLeave) cb.onLeave(); });
+  el.addEventListener("click", e => { if (el.dataset.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+  if (cb.onZoom) el.addEventListener("wheel", e => { e.preventDefault(); cb.onZoom(Math.exp(e.deltaY * 0.0015), pos(e)); lockNow(); }, { passive: false });
+  return { refresh: lockNow };
+}
+// Zoom buttons (− + Reset) for anything that also takes gestures; handy on a phone and without a mouse wheel.
+function zoomButtons(label, onZoom, onReset) {
+  return h("div", { class: "zbtns", role: "group", "aria-label": label },
+    h("button", { class: "btn ghost", "aria-label": "Zoom out", onclick: () => onZoom(1.6) }, "−"),
+    h("button", { class: "btn ghost", "aria-label": "Zoom in", onclick: () => onZoom(1 / 1.6) }, "+"),
+    h("button", { class: "btn ghost", onclick: onReset }, "Reset"));
+}

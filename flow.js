@@ -1,6 +1,6 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
-const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null };
+const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null };
 const C_CALLS = "#4c9bf0", C_PUTS = "#eb6f14", C_LINE = "#e9e3dc", C_PRICE = "#8a8179", C_GRID = "#232325";
 const SCOPE = { zero: "0DTE only", all: "All expirations" };
 const NS = "http://www.w3.org/2000/svg";
@@ -14,7 +14,11 @@ function short(v, money) {
 const MIN0 = 9 * 60 + 30, SPAN = 390;                       // the x axis is always 09:30 to 16:00
 const minOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - MIN0;
 
-async function load() { F.data = await getJSON("/api/flow"); render(); }
+async function load() {
+  const d = await getJSON("/api/flow");
+  if (F.data && !d.error && F.data.updated === d.updated && F.data.day === d.day) return;   // nothing new: leave the charts be
+  F.data = d; render();
+}
 
 function ticks(lo, hi, n = 4) {
   if (lo === hi) { lo -= 1; hi += 1; }
@@ -24,64 +28,104 @@ function ticks(lo, hi, n = 4) {
   return out;
 }
 
-// One chart: lines on one left axis with a zero line. Optional thin price line on its own right scale and volume
-// bars along the bottom (premium panel only, as the owner asked). Crosshair + tooltip on hover.
+// The three charts share one time window (F.view, minutes after 09:30) and one crosshair (F.hover), so dragging or
+// zooming one moves them all. Each chart is redrawn into its own box; the gestures sit on the boxes, which stay put.
+const CH = {};
+const clampView = () => {
+  let [a, b] = F.view, w = Math.min(SPAN, Math.max(10, b - a));
+  a = Math.min(SPAN - w, Math.max(0, a)); F.view = [a, a + w];
+};
+function tstep(span) { return [5, 10, 15, 30, 60, 120].find(st => span / st <= 7) || 120; }
+const hm = m => { const t = MIN0 + Math.round(m); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+
 function chart(host, o) {
-  const W = Math.max(320, host.clientWidth || 900), H = o.height || 260, L = 62, R = o.price ? 58 : 14, T = 10, B = 22;
-  const VB = o.bars ? 34 : 0, ph = H - T - B - VB, pw = W - L - R;
-  const vals = o.series.flatMap(x => x.vals).filter(v => v !== null && v !== undefined);
-  let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
-  if (!vals.length) { host.replaceChildren(h("div", { class: "empty" }, o.empty || "No data for this view.")); return; }
-  const pad = (hi - lo) * 0.08 || 1; lo -= lo < 0 ? pad : 0; hi += hi > 0 ? pad : 0;
-  const x = i => L + pw * minOf(o.t[i]) / SPAN, y = v => T + ph * (hi - v) / (hi - lo);
-  const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" });
-  for (const v of ticks(lo, hi)) {
+  CH[host.id] = { host, o };
+  draw(host.id);
+  gestures(host, {
+    onPan: dx => { const [a, b] = F.view; const sh = -dx * (b - a) / (CH[host.id].pw || 1); F.view = [a + sh, b + sh]; clampView(); drawAll(); },
+    onZoom: (f, at) => zoomAt(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
+    onHover: p => hoverAt(host.id, p[0]), onTap: p => hoverAt(host.id, p[0]),
+    onLeave: () => { F.hover = null; drawAll(); }, onReset: resetView });
+}
+function zoomAt(f, frac) {
+  const [a, b] = F.view, fr = Math.min(1, Math.max(0, frac)), m = a + fr * (b - a), w = Math.min(SPAN, Math.max(10, (b - a) * f));
+  F.view = [m - fr * w, m - fr * w + w]; clampView(); drawAll();
+}
+function resetView() { F.view = [0, SPAN]; F.hover = null; drawAll(); }
+function hoverAt(id, px) {
+  const c = CH[id]; if (!c || !c.pw) return;
+  const [a, b] = F.view;
+  F.hover = { id, m: a + (px - c.L) / c.pw * (b - a) }; drawAll();
+}
+function drawAll() { for (const id in CH) if (document.body.contains(CH[id].host)) draw(id); }
+
+function draw(id) {
+  const { host, o } = CH[id];
+  const W = Math.max(280, host.clientWidth || 900), narrow = W < 520;
+  const H = narrow ? Math.round((o.height || 260) * 0.8) : (o.height || 260), L = narrow ? 58 : 62, R = o.price ? (narrow ? 48 : 58) : 10, T = 10, B = 22;
+  const VB = o.bars ? (narrow ? 26 : 34) : 0, ph = H - T - B - VB, pw = W - L - R;
+  CH[id].L = L; CH[id].pw = pw;
+  const [a, b] = F.view;
+  const vis = o.t.map((t, i) => i).filter(i => { const m = minOf(o.t[i]); return m >= a - 1 && m <= b + 1; });
+  const vals = o.series.flatMap(x => vis.map(i => x.vals[i])).filter(v => v !== null && v !== undefined);
+  if (!o.series.length || !vals.length) { host.replaceChildren(h("div", { class: "empty" }, o.series.length ? "Nothing in this part of the day. Tap Reset." : o.empty || "No data for this view.")); return; }
+  const full = b - a >= SPAN - 0.5;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (full || (lo <= 0 && hi >= 0) || Math.min(Math.abs(lo), Math.abs(hi)) < (hi - lo) * 0.5) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1; lo -= pad; hi += pad;
+  const x = m => L + pw * (m - a) / (b - a), y = v => T + ph * (hi - v) / (hi - lo);
+  const clip = "clip-" + id;
+  const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" },
+    s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: L, y: 0, width: pw, height: H }))));
+  for (const v of ticks(lo, hi, narrow ? 3 : 4)) {
     svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 ? "#6e6760" : C_GRID, "stroke-width": 1 }),
-      s("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", class: "fax" }, short(v, o.money)));
+      s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "fax" }, short(v, o.money)));
   }
-  for (let m = 30; m <= SPAN; m += 60) {
-    const px = L + pw * m / SPAN, hh = Math.floor((MIN0 + m) / 60);
-    svg.append(s("line", { x1: px, x2: px, y1: T, y2: T + ph, stroke: C_GRID, "stroke-width": 1 }));
-    if (pw < 420 && hh % 2) continue;                       // a narrow screen labels every second hour
-    svg.append(s("text", { x: px, y: H - 6, "text-anchor": m === SPAN ? "end" : "middle", class: "fax" }, `${hh}:00`));
+  const st = tstep((b - a) * (narrow ? 1.8 : 1));
+  for (let m = Math.ceil((a + 0.01) / st) * st; m <= b; m += st) {
+    const px = x(m);
+    svg.append(s("line", { x1: px, x2: px, y1: T, y2: T + ph, stroke: C_GRID, "stroke-width": 1 }),
+      s("text", { x: px, y: H - 6, "text-anchor": px > L + pw - 20 ? "end" : "middle", class: "fax" }, hm(m)));
   }
+  const g = s("g", { "clip-path": `url(#${clip})` });
   if (o.bars) {
-    const mx = Math.max(1, ...o.bars), bw = Math.max(1, pw / SPAN - 0.6);
-    o.bars.forEach((v, i) => { const bh = VB * 0.9 * v / mx; svg.append(s("rect", { x: x(i) - bw / 2, y: T + ph + VB - bh, width: bw, height: bh, fill: "#4a4540" })); });
+    const mx = Math.max(1, ...vis.map(i => o.bars[i])), bw = Math.max(1, pw / (b - a) - 0.6);
+    for (const i of vis) { const bh = VB * 0.9 * o.bars[i] / mx; g.append(s("rect", { x: x(minOf(o.t[i])) - bw / 2, y: T + ph + VB - bh, width: bw, height: bh, fill: "#4a4540" })); }
   }
   if (o.price) {
-    const ps = o.price.filter(v => v !== null && v !== undefined);
+    const ps = vis.map(i => o.price[i]).filter(v => v !== null && v !== undefined);
     if (ps.length) {
       const plo = Math.min(...ps), phi = Math.max(...ps), pr = (phi - plo) || 1, py = v => T + ph * (phi + pr * 0.05 - v) / (pr * 1.1);
-      let d = ""; o.price.forEach((v, i) => { if (v !== null && v !== undefined) d += (d ? "L" : "M") + x(i).toFixed(1) + " " + py(v).toFixed(1); });
-      svg.append(s("path", { d, fill: "none", stroke: C_PRICE, "stroke-width": 1 }));
-      for (const v of [plo, phi]) svg.append(s("text", { x: L + pw + 6, y: py(v) + 4, class: "fax" }, num(v, v > 2000 ? 0 : 2)));
-      svg.append(s("text", { x: L + pw + 6, y: T + ph / 2 + 4, class: "fax", fill: C_PRICE }, "price"));
+      let d = ""; for (const i of vis) { const v = o.price[i]; if (v !== null && v !== undefined) d += (d ? "L" : "M") + x(minOf(o.t[i])).toFixed(1) + " " + py(v).toFixed(1); }
+      g.append(s("path", { d, fill: "none", stroke: C_PRICE, "stroke-width": 1 }));
+      for (const v of [plo, phi]) svg.append(s("text", { x: L + pw + 5, y: py(v) + 4, class: "fax" }, num(v, v > 2000 ? 0 : 2)));
     }
   }
   for (const se of o.series) {
-    let d = ""; se.vals.forEach((v, i) => { if (v !== null && v !== undefined) d += (d ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); });
-    if (d) svg.append(s("path", { d, fill: "none", stroke: se.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": se.dash ? "6 4" : null }));
+    let d = ""; for (const i of vis) { const v = se.vals[i]; if (v !== null && v !== undefined) d += (d ? "L" : "M") + x(minOf(o.t[i])).toFixed(1) + " " + y(v).toFixed(1); }
+    if (d) g.append(s("path", { d, fill: "none", stroke: se.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": se.dash ? "6 4" : null }));
   }
-  const cross = s("line", { y1: T, y2: T + ph + VB, stroke: "#958c84", "stroke-width": 1, visibility: "hidden" });
-  const hit = s("rect", { x: L, y: T, width: pw, height: ph + VB, fill: "transparent" });
-  svg.append(cross, hit);
-  const tip = h("div", { class: "ftip", hidden: true });
-  const move = ev => {
-    const box = svg.getBoundingClientRect(), m = Math.round((ev.clientX - box.left - L) / pw * SPAN);
-    let i = 0; for (let k = 0; k < o.t.length; k++) if (minOf(o.t[k]) <= m) i = k;
-    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
-    tip.hidden = false;
-    tip.replaceChildren(h("div", { class: "mono", style: "color:var(--muted)" }, o.t[i] + " ET"),
-      ...o.series.map(se => h("div", {}, h("i", { class: "lg " + (se.dash ? "lg-dash" : "lg-line"), style: `--c:${se.color}` }), `${se.name}: ${short(se.vals[i], o.money)}`)),
-      o.price ? h("div", {}, `Price: ${o.price[i] === null ? "n/a" : num(o.price[i], 2)}`) : null,
-      o.bars ? h("div", {}, `Volume that minute: ${Math.round(o.bars[i]).toLocaleString("en-US")}`) : null);
-    const left = x(i) + 14 + 190 > W ? x(i) - 204 : x(i) + 14;
-    tip.style.cssText = `left:${left}px;top:${T + 6}px`;
-  };
-  hit.addEventListener("pointermove", move); hit.addEventListener("pointerdown", move);
-  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.hidden = true; });
-  host.replaceChildren(svg, tip);
+  svg.append(g);
+  const kids = [svg];
+  if (F.hover) {
+    let i = null;
+    for (const k of vis) if (minOf(o.t[k]) <= F.hover.m) i = k;
+    if (i === null && vis.length) i = vis[0];
+    if (i !== null) {
+      const cx = x(minOf(o.t[i]));
+      svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph + VB, stroke: "#958c84", "stroke-width": 1 }));
+      for (const se of o.series) if (se.vals[i] !== null && se.vals[i] !== undefined) svg.append(s("circle", { cx, cy: y(se.vals[i]), r: 3.5, fill: se.color, stroke: "#141415", "stroke-width": 2 }));
+      if (F.hover.id === id) {
+        const tw = 190, left = cx + 14 + tw > W ? Math.max(0, cx - tw - 14) : cx + 14;
+        kids.push(h("div", { class: "ftip", style: `left:${left}px;top:${T + 6}px` },
+          h("div", { class: "mono", style: "color:var(--muted)" }, o.t[i] + " ET"),
+          ...o.series.map(se => h("div", {}, h("i", { class: "lg " + (se.dash ? "lg-dash" : "lg-line"), style: `--c:${se.color}` }), `${se.name}: ${short(se.vals[i], o.money)}`)),
+          o.price ? h("div", {}, `Price: ${o.price[i] === null ? "n/a" : num(o.price[i], 2)}`) : null,
+          o.bars ? h("div", {}, `Volume that minute: ${Math.round(o.bars[i]).toLocaleString("en-US")}`) : null));
+      }
+    }
+  }
+  host.replaceChildren(...kids);
 }
 
 function stat(label, value, cls) { return h("div", {}, h("div", { class: "k" }, label), h("div", { class: "fstat mono " + (cls || "") }, value)); }
@@ -105,6 +149,7 @@ function seg(label, options, current, pick) {
 
 function render() {
   const d = F.data || {}, app = $("#app");
+  for (const k in CH) delete CH[k];
   app.replaceChildren(topbar("Flow Read", [h("span", {}, d.updated ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : "")]));
   if (d.error) { app.append(h("div", { class: "banner err" }, d.error)); return; }
   const names = Object.keys(d.tickers || {});
@@ -115,6 +160,8 @@ function render() {
     seg("Ticker", ["SPY", "SPX", "QQQ"].filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); }),
     seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], F.scope, id => { F.scope = id; store("cup.flow.s", id); render(); }),
     h("span", { class: "sub" }, `Showing: ${F.ticker} · ${SCOPE[F.scope]} · running totals since 09:30 ET · ${v.source}`)));
+  app.append(h("div", { class: "zrow" }, zoomButtons("Zoom the charts", f => zoomAt(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
+    h("span", { class: "zhint" }, "Drag a chart to move through the day · pinch or scroll to zoom · double-tap to reset. All three charts move together.")));
   const hasPrem = v.calls.some(x => x !== null);
   const calls = last(v.calls), puts = last(v.puts), net = hasPrem ? calls + puts : null;
   const perMin = v.vol.map((x, i) => Math.max(0, x - (i ? v.vol[i - 1] : 0)));
@@ -151,5 +198,5 @@ function render() {
   for (const n of tk.notes || []) app.append(h("div", { class: "sub" }, "Note: " + n));
   app.append(h("div", { class: "sub" }, "Context only. This page describes the flow; it is not a signal and gives no trade instructions."));
 }
-let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => F.data && render(), 150); });
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawAll, 150); });
 load(); F.timer = setInterval(load, 30000);

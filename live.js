@@ -197,7 +197,7 @@ function renderWeb() {
       h("span", { class: "mono", style: "color:var(--dim)" }, String(i + 1)),
       h("span", { class: "dotc", style: `background:${{ pass: "var(--teal)", fail: "var(--coral)", info: "var(--info)" }[c.result] || "var(--faint)"}` }),
       h("span", {}, (M.methods[c.method] || { name: c.method }).name),
-      h("span", { class: "mono", style: "color:var(--muted);font-size:11.5px" }, [RES[c.result], c.value, c.note].filter(Boolean).join(" · "))))) : null);
+      h("span", { class: "mono", style: "color:var(--muted);font-size:11.5px" }, [RES[c.result], c.value, c.note].filter(Boolean).join(" · "))))) : "");
   drawWeb($("#webnet"), { layers: M.layers, methods: meths, ids, original: orig, state, path, current: cur ? cur.method : waitingOn,
     focus: !!sig && path.length > 0,
     hub: sig ? [`${sig.ticker} ${String(sig.side).toUpperCase()}`, hhmm(sig.time)] : ["WAITING", "for a signal"] });
@@ -210,6 +210,7 @@ function log(d) {
     h("div", { class: "head" }, h("h2", {}, "Signal log · today"),
       h("span", { class: "mono", style: "font-size:12px;color:var(--dim)" },
         `${c.watching || 0} watching now · ${c.candidates || 0} decided · ${c.posted || 0} posted · ${c.vetoed || 0} vetoed · ${c.near_miss || 0} near misses`)),
+    allSignals().length ? h("div", { class: "swipe" }, "Swipe the table sideways for more columns →") : null,
     allSignals().length ? h("div", { class: "scroll", style: "margin-top:10px" }, h("div", { class: "tbl" },
       h("div", { class: "tr th", style: `grid-template-columns:${cols}` }, ["TIME", "TICKER", "SIDE", "SET · SETUP", "RESULT", "WHY", "L0 → L5"].map(t => h("span", {}, t))),
       allSignals().map(s => {

@@ -145,6 +145,34 @@ function drawWeb(host, opt) {
   }
   svg.append(gN);
   host.replaceChildren(svg);
+  zoomWeb(host, svg, size);
+}
+
+// Pinch, drag, scroll-wheel and the − + Reset buttons on the web. The view is kept per web (by its box's id), so the
+// Live page's replays and refreshes don't snap it back.
+const WEBVIEW = {};
+function zoomWeb(host, svg, size) {
+  const key = host.id || "web";
+  const v = WEBVIEW[key] || (WEBVIEW[key] = { x: 0, y: 0, w: size });
+  const clamp = () => {
+    v.w = Math.min(size, Math.max(size / 6, v.w));
+    v.x = Math.min(size - v.w, Math.max(0, v.x)); v.y = Math.min(size - v.w, Math.max(0, v.y));
+  };
+  const apply = () => { clamp(); svg.setAttribute("viewBox", `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.w.toFixed(1)}`); };
+  const zoom = (f, at) => {
+    const r = svg.getBoundingClientRect(), k = v.w / (r.width || 1);
+    const px = at ? at[0] : r.width / 2, py = at ? at[1] : r.height / 2;
+    const cx = v.x + px * k, cy = v.y + py * k, w = Math.min(size, Math.max(size / 6, v.w * f));
+    v.x = cx - (cx - v.x) * w / v.w; v.y = cy - (cy - v.y) * w / v.w; v.w = w; apply();
+  };
+  const reset = () => { v.x = 0; v.y = 0; v.w = size; apply(); g.refresh(); };
+  const g = gestures(host, {
+    lock: () => v.w < size - 1,
+    onPan: (dx, dy) => { const k = v.w / (svg.getBoundingClientRect().width || 1); v.x -= dx * k; v.y -= dy * k; apply(); },
+    onZoom: zoom, onReset: reset });
+  apply();
+  host.append(zoomButtons("Zoom the web", f => { zoom(f); g.refresh(); }, reset),
+    h("div", { class: "zhint" }, "Pinch or scroll to zoom · drag to move · double-tap to reset"));
 }
 
 // legend chips: [kind, color, label]; kind = dot | ring | line | dash | dots | gold
