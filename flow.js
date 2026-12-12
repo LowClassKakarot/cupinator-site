@@ -128,7 +128,7 @@ function draw(id) {
   host.replaceChildren(...kids);
 }
 
-// The read under a chart: what the lines did over the last 5 minutes (15 minutes ago shown for context), in plain words, refreshed with the data.
+// The read under a chart: what the lines did over the last 10 minutes (15 minutes ago shown for context), in plain words, refreshed with the data.
 const CONF = { High: "var(--teal)", Medium: "var(--blue)", Low: "var(--faint)" };
 function readBox(title, r) {
   if (!r) return null;
@@ -138,7 +138,7 @@ function readBox(title, r) {
     h("p", { class: "fread-what" }, r.read),
     h("p", { class: "fread-mean" }, r.meaning),
     r.rows && r.rows.length ? h("div", { class: "scroll" }, h("table", { class: "ftable mono fread-t" },
-      h("thead", {}, h("tr", {}, ["", "15m ago", "5m ago", "Now", "5m change"].map(x => h("th", {}, x)))),
+      h("thead", {}, h("tr", {}, ["", "15m ago", `${r.window || 10}m ago`, "Now", `${r.window || 10}m change`].map(x => h("th", {}, x)))),
       h("tbody", {}, r.rows.map(row => h("tr", {}, row.map(x => h("td", {}, x))))))) : null,
     (r.flags || []).length ? h("ul", { class: "fread-flags" }, r.flags.map(f => h("li", {}, f))) : null,
     h("div", { class: "fread-grid" },
