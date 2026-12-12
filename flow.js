@@ -1,7 +1,7 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
 const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
-  past: !!window.FLOW_PAST, days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto" };   // past: the Past Flow tab; cut: replay time
+  past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto" };   // past: the Past Flow tab; cut: replay time
 const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
 const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#1b1d29";
 // Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
@@ -27,6 +27,7 @@ const minOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - MIN0;
 
 async function load() {
   if (F.past) return loadPast();
+  if (F.story) return storyLoad();
   const d = await getJSON("/api/flow");
   if (F.data && !d.error && F.data.updated === d.updated && F.data.day === d.day) return;   // nothing new: leave the charts be
   F.data = d; render();
@@ -185,7 +186,8 @@ function buckets(o, bk) {
 function draw(id) {
   const { host, o } = CH[id];
   const W = Math.max(280, host.clientWidth || 900), narrow = W < 520;
-  const H = narrow ? Math.round((o.height || 260) * 0.8) : (o.height || 260), L = narrow ? 58 : 62, R = o.levels ? (narrow ? 74 : 104) : o.price ? (narrow ? 48 : 58) : 10, T = 10, B = 22;
+  const H = narrow ? Math.round((o.height || 260) * 0.8) : (o.height || 260), L = narrow ? 58 : 62, R = o.levels ? (narrow ? 74 : 104) : o.price ? (narrow ? 48 : 58) : 10,
+    T = o.bandTop ? 26 + o.bandTop : 10, B = 22 + (o.bandBot || 0);       // bands: room above / below the plot (Flow Story callouts)
   const VB = o.bars ? (narrow ? 26 : 34) : 0, ph = H - T - B - VB, pw = W - L - R;
   CH[id].L = L; CH[id].pw = pw;
   const [a, b] = F.view;
@@ -216,7 +218,7 @@ function draw(id) {
   for (let m = Math.ceil((a + 0.01) / st) * st; m <= b; m += st) {
     const px = x(m);
     svg.append(s("line", { x1: px, x2: px, y1: T, y2: T + ph, stroke: C_GRID, "stroke-width": 1 }),
-      s("text", { x: px, y: H - 6, "text-anchor": px > L + pw - 20 ? "end" : "middle", class: "fax" }, hm(m)));
+      s("text", { x: px, y: T + ph + VB + 16, "text-anchor": px > L + pw - 20 ? "end" : "middle", class: "fax" }, hm(m)));
   }
   const g = s("g", { "clip-path": `url(#${clip})` });
   if (o.bars) {
@@ -288,6 +290,7 @@ function draw(id) {
   svg.append(g);
   if (tags.length) placeTags(svg, tags, L + pw, T, T + ph, narrow);
   const kids = [svg];
+  if (o.after) o.after({ svg, kids, x, y, L, pw, T, ph, W, H, a, b, narrow, cs, bk });
   if (cs) {
     const hv = F.hover ? cs.find(c => F.hover.m >= c.m0 && F.hover.m < c.m0 + c.bk) || null : null;
     const k = hv || cs[cs.length - 1];
@@ -489,6 +492,9 @@ function pastBar(d) {
   const days = h("div", { class: "zrow" }, h("button", { class: "btn", disabled: i >= F.days.length - 1 ? "" : null, onclick: () => go(i + 1), "aria-label": "Older day" }, "◀"), sel,
     h("button", { class: "btn", disabled: i <= 0 ? "" : null, onclick: () => go(i - 1), "aria-label": "Newer day" }, "▶"));
   if (!d || !d.tickers) return [days];
+  return [days, ...replayRow()];
+}
+function replayRow() {
   const val = F.cut === null ? SPAN : F.cut;
   const lab = h("span", { class: "mono", style: "min-width:150px" }, F.cut === null ? "Replay: full day" : `Replay to ${tOf(F.cut)} ET`);
   const set = setCut;
@@ -500,7 +506,7 @@ function pastBar(d) {
     h("button", { class: "btn", onclick: () => set(val + 5), "aria-label": "5 minutes later" }, "+5m"),
     h("button", { class: "btn", onclick: () => set(val + 15), "aria-label": "15 minutes later" }, "+15m"),
     h("button", { class: "btn", onclick: () => set(null) }, "Full day"));
-  return [days, rp, h("div", { class: "zhint" }, "Replay shows only what was known at that time: the charts stop there, the reads are the ones from then (saved every 5 minutes), and today's high and low are as they stood.")];
+  return [rp, h("div", { class: "zhint" }, "Replay shows only what was known at that time: the charts stop there, the reads are the ones from then (saved every 5 minutes), and today's high and low are as they stood.")];
 }
 
 // ---- Confluence: each ticker's lean in stock terms (VIX and UUP flipped), next to the main ticker's own ----
@@ -536,6 +542,7 @@ function confluenceBox(d, G) {
 }
 
 function render() {
+  if (F.story) return renderStory();
   if (F.past) document.body.classList.add("past");
   const d = (F.past ? cutView(F.data) : F.data) || {}, app = $("#app");
   for (const k in CH) delete CH[k];
@@ -623,4 +630,4 @@ function render() {
   app.append(h("div", { class: "sub" }, "Context only. This page describes the flow; it is not a signal and gives no trade instructions."));
 }
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawAll, 150); });
-load(); if (!F.past) F.timer = setInterval(load, 30000);
+load(); if (!F.past) F.timer = setInterval(load, 30000);     // live (and Flow Story on today): every 30 s
