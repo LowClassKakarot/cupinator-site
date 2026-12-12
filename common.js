@@ -17,7 +17,7 @@ function h(tag, attrs = {}, ...kids) {
 // ---- hosted: the data comes from two locked files on the site's data branch, opened with the passphrase ----
 const SITE = window.CUP_SITE || {};
 const RAW = `https://raw.githubusercontent.com/${SITE.repo}/${SITE.branch || "data"}/`;
-const HOST = { key: null, live: null, bt: null, btStamp: null, ready: null };
+const HOST = { key: null, live: null, bt: null, btStamp: null, ready: null, past: {} };
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const b64e = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 async function fetchBox(paths) {
@@ -82,6 +82,15 @@ setInterval(refreshLive, 60000);
 async function getJSON(url) {
   await HOST.ready;
   if (!HOST.live) return { error: "No data on the site yet. Start the publisher on the PC (scripts\\publish_site.py)." };
+  const pm = url.match(/^\/api\/flow\?day=(\d{4}-\d{2}-\d{2})&past=1$/);
+  if (pm) {                               // a past day: its own locked file, fetched when it is first opened
+    if (!HOST.past[pm[1]] && HOST.key) {
+      const box = await fetchBox(["past/" + pm[1] + ".json"]);
+      if (box) { try { HOST.past[pm[1]] = await openBox(box); } catch (e) { } }
+    }
+    const got = HOST.past[pm[1]];
+    return (got && got.api && got.api[url]) || { error: "That day is not on the site yet. The publisher adds past days when it starts." };
+  }
   const isBt = url.startsWith("/api/backtest");
   if (isBt) await loadBt();
   const api = ((isBt ? HOST.bt : HOST.live) || {}).api || {};
@@ -99,7 +108,7 @@ function store(key, val) {           // per-viewer conveniences only (a remember
 }
 function topbar(active, metaKids) {
   const nav = h("nav", { class: "pages", "aria-label": "Dashboard pages" },
-    [["index.html", "Live"], ["flow.html", "Flow Read"], ["backtests.html", "Backtests"], ["map.html", "Map status"]].map(([href, label]) =>
+    [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["backtests.html", "Backtests"], ["map.html", "Map status"]].map(([href, label]) =>
       h("a", { href, "aria-current": label === active ? "page" : null }, label)));
   return h("header", { class: "top" },
     h("div", { class: "brand" }, h("h1", {}, "Cupinator"), nav),

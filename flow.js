@@ -1,12 +1,16 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
-const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null };
+const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
+  past: !!window.FLOW_PAST, days: null, day: store("cup.past.d"), cut: null };   // past: the Past Flow tab; cut: replay time
 const C_CALLS = "#4c9bf0", C_PUTS = "#eb6f14", C_LINE = "#e9e3dc", C_PRICE = "#8a8179", C_GRID = "#232325";
 // Price levels: grey family for the day's own levels, gold for the owner's. Dash pattern tells the kinds apart.
 const LV = { today: { c: "#a39a91", dash: null, w: 1, tag: "Today" }, yesterday: { c: "#a39a91", dash: "6 4", w: 1, tag: "Yesterday" },
   round: { c: "#57514b", dash: "2 4", w: 1, tag: "Round" }, yours: { c: "#d9b44a", dash: null, w: 1.5, tag: "Yours" } };
 const LVSHORT = { "Today's open": "Open", "Today's high": "High", "Today's low": "Low", "Yesterday's high": "Y high",
   "Yesterday's low": "Y low", "Yesterday's close": "Y close" };
+const wallStyle = w => ({ c: w.side === "call" ? C_CALLS : C_PUTS, dash: w.scope === "all" ? "7 4" : null, w: 1.5 });
+const lvColor = l => l.kind === "wall" ? wallStyle(l).c : (LV[l.kind] || LV.round).c;
+const lvClass = l => l.kind === "wall" ? (l.scope === "all" || l.basis === "vol" ? "lg-dash" : "lg-line") : l.kind === "yesterday" ? "lg-dash" : l.kind === "round" ? "lg-dots" : "lg-line";
 const pfmt = v => v === null || v === undefined ? "n/a" : num(v, 2);
 const SCOPE = { zero: "0DTE only", all: "All expirations" };
 const NS = "http://www.w3.org/2000/svg";
@@ -21,6 +25,7 @@ const MIN0 = 9 * 60 + 30, SPAN = 390;                       // the x axis is alw
 const minOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - MIN0;
 
 async function load() {
+  if (F.past) return loadPast();
   const d = await getJSON("/api/flow");
   if (F.data && !d.error && F.data.updated === d.updated && F.data.day === d.day) return;   // nothing new: leave the charts be
   F.data = d; render();
@@ -88,7 +93,7 @@ function draw(id) {
   const x = m => L + pw * (m - a) / (b - a), y = v => T + ph * (hi - v) / (hi - lo);
   const clip = "clip-" + id;
   const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" },
-    s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: L, y: 0, width: pw, height: H }))));
+    s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: L, y: T - 2, width: pw, height: ph + VB + 4 }))));
   for (const v of ticks(lo, hi, narrow ? 3 : 4)) {
     svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#6e6760" : C_GRID, "stroke-width": 1 }),
       s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "fax" }, o.fmt ? num(v, v > 2000 ? 0 : 1) : short(v, o.money)));
@@ -115,7 +120,26 @@ function draw(id) {
   }
   if (o.levels) {                                    // level lines first, so the price line sits on top
     const used = [];
-    for (const l of [...o.levels].sort((p, q) => ["yours", "yesterday", "today", "round"].indexOf(p.kind) - ["yours", "yesterday", "today", "round"].indexOf(q.kind))) {
+    for (const w of o.walls || []) {                  // walls move through the day: a step line, labelled with the latest
+      const st = wallStyle(w); let d = "", lastY = null;
+      for (let i = 0; i < w.t.length; i++) {
+        if (w.v[i] === null || w.v[i] === undefined) continue;
+        const x0 = x(minOf(w.t[i])), x1 = i + 1 < w.t.length ? x(minOf(w.t[i + 1])) : x(Math.max(minOf(w.t[i]), minOf(o.t[o.t.length - 1])));
+        const wy = y(w.v[i]); d += (d ? "L" : "M") + x0.toFixed(1) + " " + wy.toFixed(1) + "L" + x1.toFixed(1) + " " + wy.toFixed(1); lastY = wy;
+      }
+      if (!d) continue;
+      g.append(s("path", { d, fill: "none", stroke: st.c, "stroke-width": st.w, "stroke-dasharray": st.dash, opacity: 0.9 }));
+      const lv = w.v.filter(v => v !== null).pop();
+      if (lastY === null) continue;
+      const off = lastY < T - 1 ? "↑ " : lastY > T + ph + 1 ? "↓ " : "";     // off the chart: say so at the edge
+      lastY = Math.min(T + ph, Math.max(T + 8, lastY));
+      if (used.some(u => Math.abs(u - lastY) < 12)) continue;
+      used.push(lastY);
+      const nm = off + (w.scope === "zero" ? "0DTE " : "All ") + (w.side === "call" ? "CW" : "PW");
+      svg.append(s("line", { x1: L + pw, x2: L + pw + 4, y1: lastY, y2: lastY, stroke: st.c, "stroke-width": st.w }),
+        s("text", { x: L + pw + 6, y: lastY + 4, class: "fax flv" }, narrow ? nm : `${nm} ${num(lv, lv > 2000 ? 0 : 2)}`));
+    }
+    for (const l of [...o.levels].filter(l => l.kind !== "wall").sort((p, q) => ["yours", "yesterday", "today", "round"].indexOf(p.kind) - ["yours", "yesterday", "today", "round"].indexOf(q.kind))) {
       const ly = y(l.p); if (ly < T - 1 || ly > T + ph + 1) continue;
       const st = LV[l.kind] || LV.round;
       g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: st.c, "stroke-width": st.w, "stroke-dasharray": st.dash }));
@@ -182,7 +206,7 @@ function levelBox(lv) {
   for (const l of lv.list) {
     if (!placed && l.p <= lv.last) { rows.push(h("tr", { class: "flv-now" }, h("td", {}, "Price now"), h("td", {}, pfmt(lv.last)), h("td", {}, ""))); placed = true; }
     if (l.kind === "round" && Math.abs(l.p - lv.last) > (lv.last > 2000 ? 60 : 6)) continue;
-    rows.push(h("tr", {}, h("td", {}, h("i", { class: "lg " + (l.kind === "yesterday" ? "lg-dash" : l.kind === "round" ? "lg-dots" : "lg-line"), style: `--c:${(LV[l.kind] || LV.round).c}` }), l.kind === "round" ? "Round number" : l.name),
+    rows.push(h("tr", {}, h("td", {}, h("i", { class: "lg " + lvClass(l), style: `--c:${lvColor(l)}` }), l.kind === "round" ? "Round number" : l.name),
       h("td", {}, pfmt(l.p)), h("td", {}, (l.p >= lv.last ? "+" : "−") + num(Math.abs(l.p - lv.last), 2))));
   }
   if (!placed) rows.push(h("tr", { class: "flv-now" }, h("td", {}, "Price now"), h("td", {}, pfmt(lv.last)), h("td", {}, "")));
@@ -192,6 +216,7 @@ function levelBox(lv) {
     h("details", {}, h("summary", { style: "cursor:pointer" }, "All levels"),
       h("div", { class: "scroll" }, h("table", { class: "ftable mono fread-t" },
         h("thead", {}, h("tr", {}, ["Level", "Price", "From price"].map(x => h("th", {}, x)))), h("tbody", {}, rows)))),
+    lv.walls_src ? h("div", { class: "fread-note" }, `Walls: the strike with the most call (or put) gamma within 3% of price, from open interest unless marked "volume". Source: ${lv.walls_src}, last at ${lv.walls_at} ET, every 5 minutes. Our backtests found price was not pulled to walls more than chance.`) : null,
     h("div", { class: "fread-note" }, `Facts about price, not targets. Add your own levels in ${lv.file} on the PC, one per line, e.g. "SPX 6850 call wall".`));
 }
 
@@ -214,15 +239,81 @@ function seg(label, options, current, pick) {
     h("button", { "aria-pressed": String(id === current), onclick: () => pick(id) }, text)));
 }
 
+// ---- Past Flow: pick a saved day, and replay it to any time (only what was known by then is shown) ----
+const todayET = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+async function loadPast(day) {
+  if (!F.days) { const r = await getJSON("/api/flow/days"); F.days = (r.days || []).filter(x => x.day < todayET()); }
+  if (!F.days.length) { F.data = { error: "No past days saved yet. Days collected with scripts\\flow_read.py show up here from the next day." }; return render(); }
+  const want = day || F.day;
+  F.day = F.days.some(x => x.day === want) ? want : F.days[0].day; store("cup.past.d", F.day);
+  F.data = { loading: true, day: F.day }; F.cut = null; render();
+  const got = await getJSON(`/api/flow?day=${F.day}&past=1`);
+  if (got.day === F.day || got.error) { F.data = got; render(); }
+}
+const tOf = m => { const x = MIN0 + m; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+function levelsAt(lv, t, price, cutT) {
+  const pts = t.map((x, i) => price[i]).filter(p => p !== null && p !== undefined);
+  if (!lv || !pts.length) return lv;
+  const hi = Math.max(...pts), lo = Math.min(...pts), last = pts[pts.length - 1];
+  const walls = (lv.walls || []).map(w => { const k = w.t.filter(x => x <= cutT).length; return { ...w, t: w.t.slice(0, k), v: w.v.slice(0, k) }; });
+  const list = (lv.list || []).filter(l => l.kind !== "wall")
+    .map(l => l.name === "Today's high" ? { ...l, p: hi } : l.name === "Today's low" ? { ...l, p: lo } : l);
+  for (const w of walls) { const v = w.v.filter(x => x !== null).pop(); if (v !== undefined) list.push({ p: v, name: w.name, kind: "wall", side: w.side, scope: w.scope, basis: "oi" }); }
+  list.sort((a, b) => b.p - a.p);
+  const ab = list.filter(l => l.p > last + 0.005), be = list.filter(l => l.p < last - 0.005), near = {};
+  if (ab.length) { const a = ab[ab.length - 1]; near.above = { ...a, dist: a.p - last }; }
+  if (be.length) { const b = be[0]; near.below = { ...b, dist: last - b.p }; }
+  const wt = walls.flatMap(w => w.t).sort().pop();
+  return { ...lv, list, walls, last, near, walls_at: wt || lv.walls_at };
+}
+function cutView(d) {                                // the day as it stood at F.cut (minutes after 09:30)
+  if (!d || !d.tickers || F.cut === null) return d;
+  const cutT = tOf(F.cut), out = { ...d, tickers: {} };
+  for (const [name, tk] of Object.entries(d.tickers)) {
+    const o = { ...tk };
+    for (const sc of ["zero", "all"]) {
+      const v = tk[sc]; if (!v) continue;
+      const n = v.t.filter(x => x <= cutT).length, c = { ...v };
+      for (const k of Object.keys(v)) if (Array.isArray(v[k]) && v[k].length === v.t.length) c[k] = v[k].slice(0, n);
+      const keys = Object.keys(v.reads_at || {}).filter(k => k <= cutT).sort();
+      c.reads = keys.length ? v.reads_at[keys[keys.length - 1]] : null;
+      o[sc] = c;
+    }
+    o.levels = levelsAt(tk.levels, o.zero.t, o.zero.price, cutT);
+    out.tickers[name] = o;
+  }
+  return out;
+}
+function pastBar(d) {
+  const i = F.days.findIndex(x => x.day === F.day);
+  const sel = h("select", { "aria-label": "Day", class: "pick", onchange: e => loadPast(e.target.value) },
+    F.days.map(x => h("option", { value: x.day, selected: x.day === F.day ? "" : null }, `${x.day} (${new Date(x.day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}) · ${x.tickers.join(", ")}`)));
+  const go = j => { if (j >= 0 && j < F.days.length) loadPast(F.days[j].day); };
+  const days = h("div", { class: "zrow" }, h("button", { class: "btn", disabled: i >= F.days.length - 1 ? "" : null, onclick: () => go(i + 1), "aria-label": "Older day" }, "◀"), sel,
+    h("button", { class: "btn", disabled: i <= 0 ? "" : null, onclick: () => go(i - 1), "aria-label": "Newer day" }, "▶"));
+  if (!d || !d.tickers) return [days];
+  const val = F.cut === null ? SPAN : F.cut;
+  const lab = h("span", { class: "mono", style: "min-width:150px" }, F.cut === null ? "Replay: full day" : `Replay to ${tOf(F.cut)} ET`);
+  const set = m => { F.cut = m === null || m >= SPAN ? null : Math.max(15, Math.min(SPAN, m)); render(); };
+  const slider = h("input", { type: "range", min: 15, max: SPAN, step: 15, value: val, class: "replay", "aria-label": "Replay to time",
+    oninput: e => { lab.textContent = +e.target.value >= SPAN ? "Replay: full day" : `Replay to ${tOf(+e.target.value)} ET`; }, onchange: e => set(+e.target.value) });
+  const rp = h("div", { class: "zrow" }, lab, h("button", { class: "btn", onclick: () => set(val - 15), "aria-label": "15 minutes earlier" }, "−15m"), slider,
+    h("button", { class: "btn", onclick: () => set(val + 15), "aria-label": "15 minutes later" }, "+15m"),
+    h("button", { class: "btn", onclick: () => set(null) }, "Full day"));
+  return [days, rp, h("div", { class: "zhint" }, "Replay shows only what was known at that time: the charts stop there, the reads are the ones from then (saved every 15 minutes), and today's high and low are as they stood.")];
+}
+
 function render() {
-  const d = F.data || {}, app = $("#app");
+  const d = (F.past ? cutView(F.data) : F.data) || {}, app = $("#app");
   for (const k in CH) delete CH[k];
-  app.replaceChildren(topbar("Flow Read", [h("span", {}, d.updated ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : "")]));
+  app.replaceChildren(topbar(F.past ? "Past Flow" : "Flow Read", [h("span", {}, F.past ? (d.day ? `${d.day}` : "") : d.updated ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : "")]));
+  if (F.past && F.days) app.append(...pastBar(d));
+  if (d.loading) { app.append(h("div", { class: "empty" }, `Loading ${d.day}…`)); return; }
   if (d.error) { app.append(h("div", { class: "banner err" }, d.error)); return; }
   const names = Object.keys(d.tickers || {});
   if (!names.includes(F.ticker)) F.ticker = names[0];
   const tk = d.tickers[F.ticker], v = tk[F.scope], other = tk[F.scope === "zero" ? "all" : "zero"];
-  const warn = ageBanner(d); if (warn) app.append(warn);
+  const warn = F.past ? null : ageBanner(d); if (warn) app.append(warn);
   app.append(h("div", { class: "row", style: "align-items:center;gap:10px 16px" },
     seg("Ticker", ["SPY", "SPX", "QQQ"].filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); }),
     seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], F.scope, id => { F.scope = id; store("cup.flow.s", id); render(); }),
@@ -237,7 +328,10 @@ function render() {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.today.c};border-top-width:1px` }), "Today open / high / low"),
       h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${LV.yesterday.c}` }), "Yesterday high / low / close"),
       h("span", {}, h("i", { class: "lg lg-dots", style: `--c:#8a8179` }), "Round numbers"),
-      h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.yours.c};border-top-width:1.5px` }), "Your levels")),
+      h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.yours.c}` }), "Your levels"),
+      (lv.walls || []).length ? [h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Call wall (CW)"),
+        h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PUTS}` }), "Put wall (PW)"),
+        h("span", { class: "sub" }, "solid = 0DTE, dashed = all expirations")] : null),
     h("div", { class: "fbox", id: "c-price" }),
     levelBox(lv)));
   const hasPrem = v.calls.some(x => x !== null);
@@ -264,7 +358,7 @@ function render() {
     h("div", { class: "k", style: "margin-top:10px" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }),
     readBox("Greeks read", (v.reads || {}).greeks)));
   chart($("#c-price"), { t: v.t, label: "Price with today's, yesterday's, round and your levels", height: 240, plain: true, fmt: pfmt,
-    levels: lv.list, series: [{ name: "Price", color: C_LINE, vals: v.price }], empty: "No price saved for this day yet." });
+    levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], empty: "No price saved for this day yet." });
   chart($("#c-prem"), { t: v.t, label: "Net call and net put premium", money: true, height: 300, bars: perMin, price: v.price,
     series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],
     empty: "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
@@ -281,4 +375,4 @@ function render() {
   app.append(h("div", { class: "sub" }, "Context only. This page describes the flow; it is not a signal and gives no trade instructions."));
 }
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawAll, 150); });
-load(); F.timer = setInterval(load, 30000);
+load(); if (!F.past) F.timer = setInterval(load, 30000);

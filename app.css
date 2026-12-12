@@ -199,7 +199,9 @@ nav.pages a{white-space:nowrap}
   .panel{padding:12px}
   header.top{gap:8px}
   .meta{font-size:11.5px;gap:4px 12px}
-  nav.pages a{padding:6px 10px}
+  header.top .brand{min-width:0;max-width:100%}
+  nav.pages{flex-wrap:wrap;min-width:0}
+  nav.pages a{padding:6px 9px}
   .seg button{padding:6px 10px}
   .fstats{gap:8px 18px}
   .fstat{font-size:15px}
@@ -219,3 +221,6 @@ nav.pages a{white-space:nowrap}
 .fread-note{color:var(--faint);font-size:11.5px}
 .flv{fill:var(--muted);paint-order:stroke;stroke:#141415;stroke-width:3px}
 .flv-now td{color:var(--ink);font-weight:600;border-top:1px solid var(--muted)}
+.pick{padding:8px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink);font:inherit;max-width:100%;min-height:36px}
+.replay{flex:1 1 160px;min-width:120px;accent-color:#e9e3dc}
+.btn[disabled]{opacity:.35;cursor:default}
