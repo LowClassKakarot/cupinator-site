@@ -1,7 +1,8 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
 const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
-  past: !!window.FLOW_PAST, days: null, day: store("cup.past.d"), cut: null };   // past: the Past Flow tab; cut: replay time
+  past: !!window.FLOW_PAST, days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto" };   // past: the Past Flow tab; cut: replay time
+const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
 const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#1b1d29";
 // Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
 const LV = { today: { c: "#9da1b8", dash: null, w: 1, tag: "Today" }, yesterday: { c: "#9da1b8", dash: "6 4", w: 1, tag: "Yesterday" },
@@ -62,7 +63,7 @@ function chart(host, o) {
       panBy(dx, CH[host.id].pw); },
     onEnd: () => { if (performance.now() - lastT < 80 && Math.abs(F.vel || 0) > 0.15) glide(CH[host.id].pw); },
     onZoom: (f, at) => zoomAt(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
-    onHover: p => hoverAt(host.id, p[0]), onTap: p => hoverAt(host.id, p[0]),
+    onHover: p => hoverAt(host.id, p[0], p[1]), onTap: p => hoverAt(host.id, p[0], p[1]),
     onLeave: () => { F.hover = null; drawAll(); }, onReset: () => animateView([0, SPAN]) });
 }
 function panBy(dx, pw) { const [a, b] = F.view; const sh = -dx * (b - a) / (pw || 1); F.view = [a + sh, b + sh]; clampView(); drawAll(); }
@@ -99,10 +100,10 @@ function glide(pw) {
   F.anim = requestAnimationFrame(step);
 }
 function resetView() { F.hover = null; animateView([0, SPAN]); }
-function hoverAt(id, px) {
+function hoverAt(id, px, py) {
   const c = CH[id]; if (!c || !c.pw) return;
   const [a, b] = F.view;
-  F.hover = { id, m: a + (px - c.L) / c.pw * (b - a) }; drawAll();
+  F.hover = { id, m: a + (px - c.L) / c.pw * (b - a), py }; drawAll();
 }
 let rafAll = 0;                                      // many moves in one frame: draw once
 function drawAll() { if (!rafAll) rafAll = requestAnimationFrame(() => { rafAll = 0; drawNow(); }); }
@@ -159,6 +160,28 @@ function updRange() {
   bar.setAttribute("aria-valuetext", `${hm(a)} to ${hm(b)} ET`);
 }
 
+// Candles: each minute's open/high/low/close (from the saved bars; on days saved before bars were kept, built from the
+// one-minute closes), grouped so each candle is at least ~7 px wide (Auto), or at a fixed 1 / 5 / 15 minutes.
+function candleSize(a, b, pw) {
+  if (F.tf !== "auto") return +F.tf;
+  const per = pw / (b - a), min = pw < 420 ? 5 : 7;
+  return [1, 2, 3, 5, 10, 15, 30].find(k => k * per >= min) || 30;
+}
+function buckets(o, bk) {
+  const out = [], by = new Map();
+  let prev = null;
+  o.t.forEach((t, i) => {
+    const c = o.closes[i]; let bar = o.ohlc && o.ohlc[t];
+    if (!bar) { if (c === null || c === undefined) return; const op = prev === null ? c : prev; bar = [op, Math.max(op, c), Math.min(op, c), c]; }
+    prev = bar[3];
+    const m = minOf(t), m0 = Math.floor(m / bk) * bk;
+    if (m >= SPAN) return;                              // 16:00 is the close itself, not a minute of trading
+    let k = by.get(m0);
+    if (!k) { k = { m0, bk, t: tOf(m0), o: bar[0], h: bar[1], l: bar[2], c: bar[3], i }; by.set(m0, k); out.push(k); }
+    else { k.h = Math.max(k.h, bar[1]); k.l = Math.min(k.l, bar[2]); k.c = bar[3]; k.i = i; }
+  });
+  return out;
+}
 function draw(id) {
   const { host, o } = CH[id];
   const W = Math.max(280, host.clientWidth || 900), narrow = W < 520;
@@ -167,9 +190,11 @@ function draw(id) {
   CH[id].L = L; CH[id].pw = pw;
   const [a, b] = F.view;
   const vis = o.t.map((t, i) => i).filter(i => { const m = minOf(o.t[i]); return m >= a - 1 && m <= b + 1; });
-  let vals = o.series.flatMap(x => vis.map(i => x.vals[i])).filter(v => v !== null && v !== undefined);
+  const bk = o.candles ? candleSize(a, b, pw) : 0;
+  const cs = o.candles ? buckets(o, bk).filter(c => c.m0 + c.bk >= a && c.m0 <= b) : null;
+  let vals = cs ? cs.flatMap(c => [c.h, c.l]) : o.series.flatMap(x => vis.map(i => x.vals[i])).filter(v => v !== null && v !== undefined);
   if (o.levels && vals.length) {                     // keep the levels near the price on screen, and the nearest above/below
-    const vlo = Math.min(...vals), vhi = Math.max(...vals), r = Math.max(vhi - vlo, vhi * 0.0015), cur = vals[vals.length - 1];
+    const vlo = Math.min(...vals), vhi = Math.max(...vals), r = Math.max(vhi - vlo, vhi * 0.0015), cur = cs && cs.length ? cs[cs.length - 1].c : vals[vals.length - 1];
     const ab = o.levels.filter(l => l.p > cur).pop(), be = o.levels.find(l => l.p < cur);
     vals = vals.concat(o.levels.filter(l => l.p >= vlo - r * 0.35 && l.p <= vhi + r * 0.35 || l === ab || l === be).map(l => l.p));
   }
@@ -240,14 +265,57 @@ function draw(id) {
       tags.push({ y: Math.min(T + ph, Math.max(T, lastY)), at: Math.min(T + ph, Math.max(T, lastY)), rank: 0, c: st.c, pill: true, dash: w.scope === "all", text });
     }
   }
-  for (const se of o.series) {
+  if (cs) {                                          // the candles, then the last price across the chart
+    const slot = pw * bk / (b - a), bw = Math.max(1, Math.min(14, slot * 0.72));
+    for (const c of cs) {
+      const cx = x(c.m0 + bk / 2), col = c.c >= c.o ? C_UP : C_DOWN, yt = y(Math.max(c.o, c.c)), yb = y(Math.min(c.o, c.c));
+      g.append(s("line", { x1: cx, x2: cx, y1: y(c.h), y2: y(c.l), stroke: col, "stroke-width": 1 }),
+        s("rect", { x: cx - bw / 2, y: yt, width: bw, height: Math.max(1, yb - yt), fill: col, rx: bw > 4 ? 1 : 0 }));
+    }
+    const lc = cs.length ? buckets(o, bk).pop() : null;
+    if (lc) {
+      const ly = y(lc.c), col = lc.c >= lc.o ? C_UP : C_DOWN;
+      if (ly >= T && ly <= T + ph) {
+        g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: col, "stroke-width": 1, "stroke-dasharray": "1 3", opacity: 0.9 }));
+        tags.push({ y: ly, at: ly, rank: -1, c: col, pill: true, solid: true, text: num(lc.c, 2) });
+      }
+    }
+  }
+  for (const se of cs ? [] : o.series) {
     let d = ""; for (const i of vis) { const v = se.vals[i]; if (v !== null && v !== undefined) d += (d ? "L" : "M") + x(minOf(o.t[i])).toFixed(1) + " " + y(v).toFixed(1); }
     if (d) g.append(s("path", { d, fill: "none", stroke: se.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": se.dash ? "6 4" : null }));
   }
   svg.append(g);
   if (tags.length) placeTags(svg, tags, L + pw, T, T + ph, narrow);
   const kids = [svg];
-  if (F.hover) {
+  if (cs) {
+    const hv = F.hover ? cs.find(c => F.hover.m >= c.m0 && F.hover.m < c.m0 + c.bk) || null : null;
+    const k = hv || cs[cs.length - 1];
+    if (hv) {
+      const cx = x(hv.m0 + bk / 2);
+      svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph, stroke: "#8b8fa8", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7 }));
+      const tl = hv.bk > 1 ? `${hv.t}–${tOf(Math.min(SPAN, hv.m0 + hv.bk))}` : hv.t, tw = tl.length * 6.4 + 12;
+      svg.append(s("rect", { x: Math.min(L + pw - tw, Math.max(L, cx - tw / 2)), y: T + ph + 3, width: tw, height: 16, rx: 4, fill: "#2b2d3d" }),
+        s("text", { x: Math.min(L + pw - tw, Math.max(L, cx - tw / 2)) + tw / 2, y: T + ph + 15, "text-anchor": "middle", class: "ftag", fill: "#e6e9f5" }, tl));
+    }
+    if (F.hover && F.hover.id === id && F.hover.py !== undefined && F.hover.py >= T && F.hover.py <= T + ph) {
+      const py = F.hover.py, pv = hi - (py - T) / ph * (hi - lo);
+      svg.append(s("line", { x1: L, x2: L + pw, y1: py, y2: py, stroke: "#8b8fa8", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7 }),
+        s("rect", { x: L + pw + 2, y: py - 8, width: R - 4, height: 16, rx: 4, fill: "#2b2d3d" }),
+        s("text", { x: L + pw + 8, y: py + 4, class: "ftag", fill: "#e6e9f5" }, num(pv, 2)));
+    }
+    if (k) {
+      const ch = k.c - k.o, col = ch >= 0 ? C_UP : C_DOWN;
+      const wl = (o.walls || []).map(w => { let v = null; w.t.forEach((tt, j) => { if (tt <= o.t[k.i] && w.v[j] !== null && w.v[j] !== undefined) v = w.v[j]; });
+        return v === null ? null : `${w.scope === "all" ? "all " : ""}${w.side === "call" ? "CW" : "PW"} ${num(v, v % 1 ? 1 : 0)}`; }).filter(Boolean);
+      kids.push(h("div", { class: "fohlc mono" },
+        h("span", { class: "dim" }, `${k.t}${k.bk > 1 ? ` · ${k.bk}m` : ""}`),
+        ...[["O", k.o], ["H", k.h], ["L", k.l], ["C", k.c]].map(([n, v]) => h("span", {}, h("b", {}, n), h("em", { style: `color:${col}` }, num(v, 2)))),
+        h("em", { style: `color:${col}` }, `${ch >= 0 ? "+" : "−"}${num(Math.abs(ch), 2)}`),
+        wl.length ? h("span", { class: "dim fwalls" }, wl.join(" · ")) : null));
+    }
+  }
+  if (F.hover && !cs) {
     let i = null;
     for (const k of vis) if (minOf(o.t[k]) <= F.hover.m) i = k;
     if (i === null && vis.length) i = vis[0];
@@ -285,9 +353,9 @@ function placeTags(svg, tags, x0, top, bot, narrow) {
     svg.append(s("path", { d: `M${x0} ${t.at.toFixed(1)}L${x0 + 4} ${t.at.toFixed(1)}L${tx - 1} ${t.y.toFixed(1)}`, fill: "none", stroke: t.c, "stroke-width": 1, opacity: 0.7 }));
     if (t.pill) {
       const wd = Math.min(t.text.length * (narrow ? 6 : 6.1) + 12, narrow ? 64 : 120);
-      svg.append(s("rect", { x: tx, y: t.y - 7.5, width: wd, height: 15, rx: 7.5, fill: t.c, "fill-opacity": 0.16, stroke: t.c, "stroke-opacity": 0.6,
-        "stroke-dasharray": t.dash ? "3 2" : null }),
-        s("text", { x: tx + 6, y: t.y + 3.6, class: "ftag", fill: t.c }, t.text));
+      svg.append(s("rect", { x: tx, y: t.y - 7.5, width: wd, height: 15, rx: t.solid ? 4 : 7.5, fill: t.c, "fill-opacity": t.solid ? 1 : 0.16,
+        stroke: t.c, "stroke-opacity": 0.6, "stroke-dasharray": t.dash ? "3 2" : null }),
+        s("text", { x: tx + 6, y: t.y + 3.6, class: "ftag", fill: t.solid ? "#0b0c14" : t.c }, t.text));
     } else svg.append(s("text", { x: tx + 1, y: t.y + 3.6, class: "fax flv" }, t.text));
   }
 }
@@ -496,9 +564,12 @@ function render() {
   app.append(confluenceBox(d, G));
   const lv = tk.levels || { list: [], near: {} };
   app.append(h("section", { class: "panel", "aria-label": "Price and levels" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`), h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : "")),
+    h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`),
+      h("div", { class: "row", style: "align-items:center;gap:10px" }, h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
+        seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
     h("div", { class: "legend", style: "margin:6px 0 4px" },
-      h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_LINE}` }), "Price"),
+      h("span", {}, h("i", { class: "lg candle", style: `--c:${C_UP}` }), h("i", { class: "lg candle", style: `--c:${C_DOWN}` }),
+        Object.keys(tk.ohlc || {}).length ? "Candles" : "Candles (built from 1-minute closes: no bars saved for this day)"),
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.today.c};border-top-width:1px` }), "Today open / high / low"),
       h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${LV.yesterday.c}` }), "Yesterday high / low / close"),
       h("span", {}, h("i", { class: "lg lg-dots", style: `--c:#80849c` }), "Round numbers"),
@@ -531,8 +602,9 @@ function render() {
     h("div", { class: "k", style: "margin-top:10px" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" }),
     h("div", { class: "k", style: "margin-top:10px" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }),
     readBox("Greeks read", (v.reads || {}).greeks)));
-  chart($("#c-price"), { t: v.t, label: "Price with today's, yesterday's, round and your levels", height: 240, plain: true, fmt: pfmt,
-    levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], empty: "No price saved for this day yet." });
+  chart($("#c-price"), { t: v.t, label: "Price candles with today's, yesterday's, round and your levels", height: 340, plain: true, fmt: pfmt,
+    levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], candles: true, ohlc: tk.ohlc || {}, closes: v.price,
+    empty: "No price saved for this day yet." });
   chart($("#c-prem"), { t: v.t, label: "Net call and net put premium", money: true, height: 300, bars: perMin, price: v.price,
     series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],
     empty: F.past ? "The 0DTE premium lines were not collected for this day (Unusual Whales only serves the trade tape for the latest day). To rebuild them from ThetaData, run scripts\\flow_read.py --backfill --yes on the PC, then restart the publisher. The Greeks below are there."
