@@ -217,3 +217,5 @@ nav.pages a{white-space:nowrap}
 .fread-flags{margin:0;padding-left:18px;color:#ffc48a;font-size:13px}
 .fread-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:13px;align-items:baseline}
 .fread-note{color:var(--faint);font-size:11.5px}
+.flv{fill:var(--muted);paint-order:stroke;stroke:#141415;stroke-width:3px}
+.flv-now td{color:var(--ink);font-weight:600;border-top:1px solid var(--muted)}
