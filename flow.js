@@ -2,7 +2,7 @@
 "use strict";
 const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
   past: !!window.FLOW_PAST, days: null, day: store("cup.past.d"), cut: null };   // past: the Past Flow tab; cut: replay time
-const C_CALLS = "#4c9bf0", C_PUTS = "#eb6f14", C_LINE = "#e9e3dc", C_PRICE = "#8a8179", C_GRID = "#232325";
+const C_CALLS = "#4c9bf0", C_PUTS = "#eb6f14", C_LINE = "#e9e3dc", C_PRICE = "#7d766f", C_GRID = "#1d1d21";
 // Price levels: grey family for the day's own levels, gold for the owner's. Dash pattern tells the kinds apart.
 const LV = { today: { c: "#a39a91", dash: null, w: 1, tag: "Today" }, yesterday: { c: "#a39a91", dash: "6 4", w: 1, tag: "Yesterday" },
   round: { c: "#57514b", dash: "2 4", w: 1, tag: "Round" }, yours: { c: "#d9b44a", dash: null, w: 1.5, tag: "Yours" } };
@@ -95,7 +95,7 @@ function draw(id) {
   const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" },
     s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: L, y: T - 2, width: pw, height: ph + VB + 4 }))));
   for (const v of ticks(lo, hi, narrow ? 3 : 4)) {
-    svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#6e6760" : C_GRID, "stroke-width": 1 }),
+    svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#4d4843" : C_GRID, "stroke-width": 1 }),
       s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "fax" }, o.fmt ? num(v, v > 2000 ? 0 : 1) : short(v, o.money)));
   }
   const st = tstep((b - a) * (narrow ? 1.8 : 1));
@@ -107,7 +107,7 @@ function draw(id) {
   const g = s("g", { "clip-path": `url(#${clip})` });
   if (o.bars) {
     const mx = Math.max(1, ...vis.map(i => o.bars[i])), bw = Math.max(1, pw / (b - a) - 0.6);
-    for (const i of vis) { const bh = VB * 0.9 * o.bars[i] / mx; g.append(s("rect", { x: x(minOf(o.t[i])) - bw / 2, y: T + ph + VB - bh, width: bw, height: bh, fill: "#4a4540" })); }
+    for (const i of vis) { const bh = VB * 0.9 * o.bars[i] / mx; g.append(s("rect", { x: x(minOf(o.t[i])) - bw / 2, y: T + ph + VB - bh, width: bw, height: bh, fill: "#38332f", rx: 1 })); }
   }
   if (o.price) {
     const ps = vis.map(i => o.price[i]).filter(v => v !== null && v !== undefined);
@@ -164,8 +164,8 @@ function draw(id) {
     if (i === null && vis.length) i = vis[0];
     if (i !== null) {
       const cx = x(minOf(o.t[i]));
-      svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph + VB, stroke: "#958c84", "stroke-width": 1 }));
-      for (const se of o.series) if (se.vals[i] !== null && se.vals[i] !== undefined) svg.append(s("circle", { cx, cy: y(se.vals[i]), r: 3.5, fill: se.color, stroke: "#141415", "stroke-width": 2 }));
+      svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph + VB, stroke: "#6c6660", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+      for (const se of o.series) if (se.vals[i] !== null && se.vals[i] !== undefined) svg.append(s("circle", { cx, cy: y(se.vals[i]), r: 3.5, fill: se.color, stroke: "#141417", "stroke-width": 2 }));
       if (F.hover.id === id) {
         const tw = 190, left = cx + 14 + tw > W ? Math.max(0, cx - tw - 14) : cx + 14;
         kids.push(h("div", { class: "ftip", style: `left:${left}px;top:${T + 6}px` },
@@ -328,23 +328,24 @@ function confluenceBox(d, G) {
   const against = conf.filter(([, x]) => me.stock && x.stock === -me.stock).length;
   const sum = me.stock ? `${mainT} leans ${me.stock > 0 ? "up" : "down"}: ${agree} of ${conf.length} confluence tickers lean the same way, ${against} the other way.`
     : `${mainT} has no clear lean right now (${me.mixed ? "premium and Greeks disagree" : "flat"}).`;
-  const tr = (n, x, main) => h("tr", { class: main ? "flv-now" : "" }, h("td", {}, n + (x.flip < 0 ? " (flipped)" : "")),
-    h("td", {}, x.p === null ? "n/a" : leanWord(x.p)), h("td", {}, x.g === null ? "n/a" : leanWord(x.g)),
-    h("td", {}, x.mixed ? "mixed" : leanWord(x.stock)), h("td", {}, x.as || "–"));
+  const word = x => x > 0 ? "up" : x < 0 ? "down" : "none";
+  const card = (n, x, main) => h("div", { class: "ccard" + (main ? " main" : "") + (x.mixed ? " mixed" : x.stock > 0 ? " up" : x.stock < 0 ? " down" : "") },
+    h("div", { class: "cc-h" }, h("b", {}, n), x.flip < 0 ? h("span", { class: "cc-f" }, "flipped") : main ? h("span", { class: "cc-f" }, "main") : null),
+    h("div", { class: "cc-v" }, x.mixed ? "mixed" : leanWord(x.stock)),
+    h("div", { class: "cc-s mono" }, `Prem ${x.p === null ? "n/a" : word(x.p)} · Greeks ${x.g === null ? "n/a" : word(x.g)}`),
+    h("div", { class: "cc-s mono" }, `as of ${x.as || "–"}`));
   return h("section", { class: "panel", "aria-label": "Confluence" },
     h("div", { class: "head" }, h("h2", {}, "Confluence"), h("span", { class: "sub" }, "all expirations for the confluence tickers")),
-    h("p", { class: "fread-what", style: "margin:8px 0" }, sum),
-    h("div", { class: "scroll" }, h("table", { class: "ftable mono fread-t" },
-      h("thead", {}, h("tr", {}, ["Ticker", "Premium", "Greeks", "For stocks", "As of"].map(x => h("th", {}, x)))),
-      h("tbody", {}, [tr(mainT, me, true), ...conf.map(([n, x]) => tr(n, x, false))]))),
-    h("div", { class: "fread-note" }, "Each ticker's own premium and Greeks reads (last 10 minutes). \"For stocks\" is their lean when both agree; VIX and UUP usually move against stocks, so theirs is flipped. Whether these lead SPX, SPY and QQQ has not been measured yet."));
+    h("p", { class: "fread-what", style: "margin:8px 0 12px" }, sum),
+    h("div", { class: "ccards" }, [card(mainT, me, true), ...conf.map(([n, x]) => card(n, x, false))]),
+    h("div", { class: "fread-note" }, "Each card: the lean for stocks (big), from that ticker's own premium and Greeks reads over the last 10 minutes, when both agree; VIX and UUP usually move against stocks, so theirs is flipped. Whether these lead SPX, SPY and QQQ has not been measured yet."));
 }
 
 function render() {
   const d = (F.past ? cutView(F.data) : F.data) || {}, app = $("#app");
   for (const k in CH) delete CH[k];
   app.replaceChildren(topbar(F.past ? "Past Flow" : "Flow Read", [h("span", {}, F.past ? (d.day ? `${d.day}` : "") : d.updated ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : "")]));
-  if (F.past && F.days) app.append(...pastBar(d));
+  if (F.past && F.days) app.append(h("section", { class: "panel pastbar", "aria-label": "Day and replay" }, ...pastBar(d)));
   if (d.loading) { app.append(h("div", { class: "empty" }, `Loading ${d.day}…`)); return; }
   if (d.error) { app.append(h("div", { class: "banner err" }, d.error)); return; }
   const names = Object.keys(d.tickers || {});
@@ -354,15 +355,16 @@ function render() {
   const sc = F.scope === "zero" && !hasZero ? "all" : F.scope;              // no 0DTE for this ticker: all expirations
   const v = tk[sc], other = tk[sc === "zero" ? "all" : "zero"];
   const warn = F.past ? null : ageBanner(d); if (warn) app.append(warn);
-  app.append(h("div", { class: "row", style: "align-items:center;gap:10px 16px" },
-    seg("Ticker", G.main.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); }),
-    G.confluence.some(n => names.includes(n)) ? h("div", { class: "row", style: "align-items:center;gap:6px" }, h("span", { class: "k" }, "Confluence"),
-      seg("Confluence ticker", G.confluence.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); })) : null,
+  const pickT = id => { F.ticker = id; store("cup.flow.t", id); render(); };
+  app.append(h("section", { class: "panel toolbar stick", "aria-label": "What to show" },
+    h("div", { class: "grp" }, h("span", { class: "k" }, "Main"), seg("Ticker", G.main.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, pickT)),
+    G.confluence.some(n => names.includes(n)) ? h("div", { class: "grp" }, h("span", { class: "k" }, "Confluence"),
+      seg("Confluence ticker", G.confluence.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, pickT)) : null,
     hasZero ? seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
-    h("span", { class: "sub" }, `Showing: ${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`)));
+    zoomButtons("Zoom the charts", f => zoomAt(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
+    h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`,
+      h("span", { class: "zhint" }, " · drag a chart to move through the day, pinch or scroll to zoom, double-tap to reset"))));
   app.append(confluenceBox(d, G));
-  app.append(h("div", { class: "zrow" }, zoomButtons("Zoom the charts", f => zoomAt(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
-    h("span", { class: "zhint" }, "Drag a chart to move through the day · pinch or scroll to zoom · double-tap to reset. All the charts move together.")));
   const lv = tk.levels || { list: [], near: {} };
   app.append(h("section", { class: "panel", "aria-label": "Price and levels" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`), h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : "")),
@@ -390,7 +392,7 @@ function render() {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Net calls"),
       h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Net puts (dashed)"),
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price (own scale, right)"),
-      h("span", {}, h("i", { class: "sw", style: "background:#4a4540" }), "Volume per minute")),
+      h("span", {}, h("i", { class: "sw", style: "background:#38332f" }), "Volume per minute")),
     h("div", { class: "fbox", id: "c-prem" }),
     readBox("Premium read", (v.reads || {}).premium)));
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },

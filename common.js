@@ -102,6 +102,7 @@ const pct = (v, d = 1) => v === null || v === undefined ? "–" : (v > 0 ? "+" :
 const num = (v, d = 2) => v === null || v === undefined ? "–" : Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signCls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
 const hhmm = iso => iso ? iso.slice(11, 16) : "–";
+addEventListener("load", () => setTimeout(() => document.body.classList.add("ready"), 900));   // first-draw fade only
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function store(key, val) {           // per-viewer conveniences only (a remembered tab); never required
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; }
