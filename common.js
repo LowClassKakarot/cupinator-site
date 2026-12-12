@@ -128,6 +128,7 @@ function gestures(el, cb) {
   el.addEventListener("pointerdown", e => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     pts.set(e.pointerId, pos(e));
+    if (cb.onDown) cb.onDown();
     if (pts.size === 1) { start = pos(e); moved = false; mode = "one"; }
     else if (pts.size === 2) { [dist, mid] = pair(); mode = "pinch"; moved = true; try { for (const id of pts.keys()) el.setPointerCapture(id); } catch (x) { } }
   });
@@ -161,6 +162,7 @@ function gestures(el, cb) {
       if (now - lastTap < 320 && cb.onReset) cb.onReset(); else if (cb.onTap) cb.onTap(p);
       lastTap = now;
     }
+    if (moved && !pts.size && cb.onEnd) cb.onEnd();
     if (moved) { el.dataset.dragged = "1"; setTimeout(() => { delete el.dataset.dragged; }, 0); }
     mode = pts.size ? "after" : null;
     lockNow();
@@ -169,7 +171,18 @@ function gestures(el, cb) {
   el.addEventListener("pointercancel", up);
   el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && !pts.size && cb.onLeave) cb.onLeave(); });
   el.addEventListener("click", e => { if (el.dataset.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
-  if (cb.onZoom) el.addEventListener("wheel", e => { e.preventDefault(); cb.onZoom(Math.exp(e.deltaY * 0.0015), pos(e)); lockNow(); }, { passive: false });
+  // cb.wheel === "ctrl": a plain mouse wheel scrolls the page; Ctrl + wheel (and a trackpad pinch) zooms, a sideways
+  // trackpad swipe or Shift + wheel pans. Otherwise every wheel turn zooms.
+  if (cb.onZoom) el.addEventListener("wheel", e => {
+    if (cb.wheel === "ctrl" && !e.ctrlKey && !e.metaKey) {
+      const dx = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;
+      if (!dx || (!e.shiftKey && Math.abs(e.deltaX) < Math.abs(e.deltaY))) { if (cb.onPlainWheel) cb.onPlainWheel(); return; }
+      e.preventDefault(); if (cb.onPan) cb.onPan(-dx, 0); return;
+    }
+    e.preventDefault();
+    const dy = Math.max(-60, Math.min(60, e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY));
+    cb.onZoom(cb.wheel === "ctrl" ? Math.exp(dy * 0.006) : Math.exp(e.deltaY * 0.0015), pos(e)); lockNow();
+  }, { passive: false });
   return { refresh: lockNow };
 }
 // Zoom buttons (− + Reset) for anything that also takes gestures; handy on a phone and without a mouse wheel.

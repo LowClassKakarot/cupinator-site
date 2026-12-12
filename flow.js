@@ -52,28 +52,117 @@ const hm = m => { const t = MIN0 + Math.round(m); return `${Math.floor(t / 60)}:
 function chart(host, o) {
   CH[host.id] = { host, o };
   draw(host.id);
+  let lastT = 0;
   gestures(host, {
-    onPan: dx => { const [a, b] = F.view; const sh = -dx * (b - a) / (CH[host.id].pw || 1); F.view = [a + sh, b + sh]; clampView(); drawAll(); },
+    wheel: "ctrl",
+    onDown: () => { stopAnim(); F.vel = 0; lastT = performance.now(); },
+    onPan: dx => {
+      const now = performance.now(), dt = Math.max(1, now - lastT); lastT = now;
+      F.vel = 0.75 * (dx / dt) + 0.25 * (F.vel || 0);                    // px per ms, smoothed, for the glide after
+      panBy(dx, CH[host.id].pw); },
+    onEnd: () => { if (performance.now() - lastT < 80 && Math.abs(F.vel || 0) > 0.15) glide(CH[host.id].pw); },
     onZoom: (f, at) => zoomAt(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
     onHover: p => hoverAt(host.id, p[0]), onTap: p => hoverAt(host.id, p[0]),
-    onLeave: () => { F.hover = null; drawAll(); }, onReset: resetView });
+    onLeave: () => { F.hover = null; drawAll(); }, onReset: () => animateView([0, SPAN]) });
 }
+function panBy(dx, pw) { const [a, b] = F.view; const sh = -dx * (b - a) / (pw || 1); F.view = [a + sh, b + sh]; clampView(); drawAll(); }
 function zoomAt(f, frac) {
   const [a, b] = F.view, fr = Math.min(1, Math.max(0, frac)), m = a + fr * (b - a), w = Math.min(SPAN, Math.max(10, (b - a) * f));
   F.view = [m - fr * w, m - fr * w + w]; clampView(); drawAll();
 }
-function resetView() { F.view = [0, SPAN]; F.hover = null; drawAll(); }
+// Smooth moves: buttons, reset and the overview bar ease into place; a flick keeps gliding and slows down.
+function stopAnim() { if (F.anim) cancelAnimationFrame(F.anim); F.anim = null; }
+function animateView(to, ms = 260) {
+  stopAnim();
+  const from = F.view.slice(), t0 = performance.now();
+  if (reduced()) { F.view = to; clampView(); return drawAll(); }
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    F.view = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]; clampView(); drawNow();
+    F.anim = k < 1 ? requestAnimationFrame(step) : null;
+  };
+  F.anim = requestAnimationFrame(step);
+}
+const fit = (a, w) => { const na = Math.min(SPAN - w, Math.max(0, a)); return [na, na + w]; };
+function zoomTo(f, frac) {
+  const [a, b] = F.view, fr = Math.min(1, Math.max(0, frac)), m = a + fr * (b - a), w = Math.min(SPAN, Math.max(10, (b - a) * f));
+  animateView(fit(m - fr * w, w));
+}
+function glide(pw) {
+  stopAnim(); if (reduced()) return;
+  let v = F.vel, t = performance.now();
+  const step = now => {
+    const dt = Math.min(40, now - t); t = now;
+    const before = F.view[0]; panBy(v * dt, pw); drawNow(); v *= Math.pow(0.94, dt / 16);
+    F.anim = Math.abs(v) > 0.02 && F.view[0] !== before ? requestAnimationFrame(step) : null;
+  };
+  F.anim = requestAnimationFrame(step);
+}
+function resetView() { F.hover = null; animateView([0, SPAN]); }
 function hoverAt(id, px) {
   const c = CH[id]; if (!c || !c.pw) return;
   const [a, b] = F.view;
   F.hover = { id, m: a + (px - c.L) / c.pw * (b - a) }; drawAll();
 }
-function drawAll() { for (const id in CH) if (document.body.contains(CH[id].host)) draw(id); }
+let rafAll = 0;                                      // many moves in one frame: draw once
+function drawAll() { if (!rafAll) rafAll = requestAnimationFrame(() => { rafAll = 0; drawNow(); }); }
+function drawNow() { for (const id in CH) if (document.body.contains(CH[id].host)) draw(id); updRange(); }
+
+// The overview bar: the whole day's price in small, with a window showing the part on screen. Drag the window to move,
+// drag its edges to zoom, tap anywhere on the bar to jump there.
+function rangeBar(t, price) {
+  const W = 1000, H = 34, ps = price.filter(v => v !== null && v !== undefined);
+  let d = "";
+  if (ps.length) {
+    const lo = Math.min(...ps), hi = Math.max(...ps), r = (hi - lo) || 1;
+    t.forEach((tt, i) => { const v = price[i]; if (v !== null && v !== undefined) d += (d ? "L" : "M") + (W * minOf(tt) / SPAN).toFixed(1) + " " + (H - 4 - (H - 8) * (v - lo) / r).toFixed(1); });
+  }
+  const spark = s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "rb-spark", "aria-hidden": "true" },
+    s("path", { d, fill: "none", stroke: "#8b8fa8", "stroke-width": 1.2, "vector-effect": "non-scaling-stroke" }));
+  const win = h("div", { class: "rb-win" }, h("i", { class: "rb-h", "data-e": "l" }), h("i", { class: "rb-h", "data-e": "r" }));
+  const labels = h("div", { class: "rb-t" }, ["9:30", "11:00", "12:30", "14:00", "16:00"].map(x => h("span", {}, x)));
+  const bar = h("div", { class: "rangebar", id: "rangebar", tabindex: "0", role: "slider", "aria-label": "Part of the day on the charts",
+    "aria-valuemin": "0", "aria-valuemax": String(SPAN) }, spark, win);
+  let drag = null;
+  const mOf = e => { const r = bar.getBoundingClientRect(); return (e.clientX - r.left) / r.width * SPAN; };
+  bar.addEventListener("pointerdown", e => {
+    stopAnim(); const m = mOf(e), edge = e.target.dataset && e.target.dataset.e;
+    if (edge) drag = { edge, m0: m, v0: F.view.slice() };
+    else if (m >= F.view[0] && m <= F.view[1]) drag = { edge: "move", m0: m, v0: F.view.slice() };
+    else { const w = F.view[1] - F.view[0]; animateView(fit(m - w / 2, w)); return; }
+    try { bar.setPointerCapture(e.pointerId); } catch (x) { }
+    e.preventDefault();
+  });
+  bar.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dm = mOf(e) - drag.m0, [a, b] = drag.v0;
+    if (drag.edge === "move") F.view = [a + dm, b + dm];
+    else if (drag.edge === "l") F.view = [Math.min(b - 10, a + dm), b];
+    else F.view = [a, Math.max(a + 10, b + dm)];
+    clampView(); drawAll();
+  });
+  const end = () => { drag = null; };
+  bar.addEventListener("pointerup", end); bar.addEventListener("pointercancel", end);
+  bar.addEventListener("keydown", e => {
+    const w = F.view[1] - F.view[0];
+    const go = { ArrowLeft: () => animateView(fit(F.view[0] - w * 0.25, w)), ArrowRight: () => animateView(fit(F.view[0] + w * 0.25, w)),
+      "+": () => zoomTo(1 / 1.6, 0.5), "=": () => zoomTo(1 / 1.6, 0.5), "-": () => zoomTo(1.6, 0.5), Home: () => animateView([0, SPAN]) }[e.key];
+    if (go) { e.preventDefault(); go(); }
+  });
+  return h("div", { class: "rbwrap" }, bar, labels);
+}
+function updRange() {
+  const bar = document.getElementById("rangebar"); if (!bar) return;
+  const w = bar.querySelector(".rb-win"), [a, b] = F.view;
+  w.style.left = (100 * a / SPAN) + "%"; w.style.width = (100 * (b - a) / SPAN) + "%";
+  bar.classList.toggle("full", b - a >= SPAN - 0.5);
+  bar.setAttribute("aria-valuetext", `${hm(a)} to ${hm(b)} ET`);
+}
 
 function draw(id) {
   const { host, o } = CH[id];
   const W = Math.max(280, host.clientWidth || 900), narrow = W < 520;
-  const H = narrow ? Math.round((o.height || 260) * 0.8) : (o.height || 260), L = narrow ? 58 : 62, R = o.levels ? (narrow ? 62 : 104) : o.price ? (narrow ? 48 : 58) : 10, T = 10, B = 22;
+  const H = narrow ? Math.round((o.height || 260) * 0.8) : (o.height || 260), L = narrow ? 58 : 62, R = o.levels ? (narrow ? 74 : 104) : o.price ? (narrow ? 48 : 58) : 10, T = 10, B = 22;
   const VB = o.bars ? (narrow ? 26 : 34) : 0, ph = H - T - B - VB, pw = W - L - R;
   CH[id].L = L; CH[id].pw = pw;
   const [a, b] = F.view;
@@ -118,38 +207,37 @@ function draw(id) {
       for (const v of [plo, phi]) svg.append(s("text", { x: L + pw + 5, y: py(v) + 4, class: "fax" }, num(v, v > 2000 ? 0 : 2)));
     }
   }
+  const tags = [];                                   // right-hand labels, laid out together below so none overlap
   if (o.levels) {                                    // level lines first, so the price line sits on top
-    const used = [];
-    for (const w of o.walls || []) {                  // walls move through the day: a step line, labelled with the latest
-      const st = wallStyle(w); let d = "", lastY = null;
+    for (const l of [...o.levels].filter(l => l.kind !== "wall")) {
+      const ly = y(l.p); if (ly < T - 1 || ly > T + ph + 1) continue;
+      const st = LV[l.kind] || LV.round;
+      g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: st.c, "stroke-width": st.w, "stroke-dasharray": st.dash, opacity: l.kind === "round" ? 0.7 : 0.85 }));
+      if (l.kind === "round") continue;
+      let name = l.kind === "yours" ? l.name : (LVSHORT[l.name] || l.name);
+      if (name.length > (narrow ? 8 : 9)) name = name.slice(0, narrow ? 7 : 8) + "…";
+      tags.push({ y: ly, at: ly, rank: l.kind === "yours" ? 1 : l.kind === "yesterday" ? 2 : 3, c: st.c, text: narrow ? name : `${name} ${num(l.p, l.p > 2000 ? 0 : 2)}` });
+    }
+    for (const w of o.walls || []) {                  // walls move through the day: flat pieces (no jump lines), a dot where
+      const st = wallStyle(w); let d = "", lastY = null; const moves = [];   // a new strike takes over
       for (let i = 0; i < w.t.length; i++) {
         if (w.v[i] === null || w.v[i] === undefined) continue;
         const x0 = x(minOf(w.t[i])), x1 = i + 1 < w.t.length ? x(minOf(w.t[i + 1])) : x(Math.max(minOf(w.t[i]), minOf(o.t[o.t.length - 1])));
-        const wy = y(w.v[i]), moves = i + 1 < w.t.length && w.v[i + 1] !== w.v[i];   // flat pieces, no jump lines
-        d += "M" + x0.toFixed(1) + " " + wy.toFixed(1) + "L" + (moves ? x1 - 2 : x1).toFixed(1) + " " + wy.toFixed(1); lastY = wy;
+        const wy = y(w.v[i]), jump = i + 1 < w.t.length && w.v[i + 1] !== w.v[i];
+        d += "M" + x0.toFixed(1) + " " + wy.toFixed(1) + "L" + (jump ? x1 - 3 : x1).toFixed(1) + " " + wy.toFixed(1); lastY = wy;
+        if (i > 0 && w.v[i - 1] !== null && w.v[i - 1] !== undefined && w.v[i - 1] !== w.v[i]) moves.push([x0, wy]);
       }
       if (!d) continue;
-      g.append(s("path", { d, fill: "none", stroke: st.c, "stroke-width": st.w, "stroke-dasharray": st.dash, opacity: 0.9 }));
-      const lv = w.v.filter(v => v !== null).pop();
+      g.append(s("path", { d, fill: "none", stroke: st.c, "stroke-width": 7, "stroke-linecap": "round", opacity: 0.12 }),
+        s("path", { d, fill: "none", stroke: st.c, "stroke-width": 1.6, "stroke-linecap": "round", "stroke-dasharray": st.dash, opacity: 0.95 }));
+      for (const [mx, my] of moves) g.append(s("circle", { cx: mx, cy: my, r: 2.6, fill: "#131522", stroke: st.c, "stroke-width": 1.4 }));
       if (lastY === null) continue;
+      const lv = w.v.filter(v => v !== null).pop();
       const off = lastY < T - 1 ? "↑ " : lastY > T + ph + 1 ? "↓ " : "";     // off the chart: say so at the edge
-      lastY = Math.min(T + ph, Math.max(T + 8, lastY));
-      if (used.some(u => Math.abs(u - lastY) < 12)) continue;
-      used.push(lastY);
-      const nm = off + (w.scope === "zero" ? "0DTE " : "All ") + (w.side === "call" ? "CW" : "PW");
-      svg.append(s("line", { x1: L + pw, x2: L + pw + 4, y1: lastY, y2: lastY, stroke: st.c, "stroke-width": st.w }),
-        s("text", { x: L + pw + 6, y: lastY + 4, class: "fax flv" }, narrow ? nm : `${nm} ${num(lv, lv > 2000 ? 0 : 2)}`));
-    }
-    for (const l of [...o.levels].filter(l => l.kind !== "wall").sort((p, q) => ["yours", "yesterday", "today", "round"].indexOf(p.kind) - ["yours", "yesterday", "today", "round"].indexOf(q.kind))) {
-      const ly = y(l.p); if (ly < T - 1 || ly > T + ph + 1) continue;
-      const st = LV[l.kind] || LV.round;
-      g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: st.c, "stroke-width": st.w, "stroke-dasharray": st.dash }));
-      if (l.kind === "round" || used.some(u => Math.abs(u - ly) < 12)) continue;   // no overlapping labels; the line still shows
-      used.push(ly);
-      let name = l.kind === "yours" ? l.name : (LVSHORT[l.name] || l.name);
-      if (name.length > (narrow ? 8 : 9)) name = name.slice(0, narrow ? 7 : 8) + "…";
-      svg.append(s("line", { x1: L + pw, x2: L + pw + 4, y1: ly, y2: ly, stroke: st.c, "stroke-width": st.w }),
-        s("text", { x: L + pw + 6, y: ly + 4, class: "fax flv" }, narrow ? name : `${name} ${num(l.p, l.p > 2000 ? 0 : 2)}`));
+      const val = narrow ? (lv >= 1000 ? String(Math.round(lv)) : num(lv, lv % 1 ? 1 : 0)) : num(lv, lv % 1 ? 1 : 0);
+      const text = `${narrow ? off.trim() : off}${w.side === "call" ? "CW" : "PW"} ${val}`, same = tags.find(t => t.pill && t.text === text);
+      if (same) { same.dash = false; continue; }                       // 0DTE and all expirations on one strike: one tag
+      tags.push({ y: Math.min(T + ph, Math.max(T, lastY)), at: Math.min(T + ph, Math.max(T, lastY)), rank: 0, c: st.c, pill: true, dash: w.scope === "all", text });
     }
   }
   for (const se of o.series) {
@@ -157,6 +245,7 @@ function draw(id) {
     if (d) g.append(s("path", { d, fill: "none", stroke: se.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": se.dash ? "6 4" : null }));
   }
   svg.append(g);
+  if (tags.length) placeTags(svg, tags, L + pw, T, T + ph, narrow);
   const kids = [svg];
   if (F.hover) {
     let i = null;
@@ -172,11 +261,35 @@ function draw(id) {
           h("div", { class: "mono", style: "color:var(--muted)" }, o.t[i] + " ET"),
           ...o.series.map(se => h("div", {}, h("i", { class: "lg " + (se.dash ? "lg-dash" : "lg-line"), style: `--c:${se.color}` }), `${se.name}: ${fmt(se.vals[i])}`)),
           o.price ? h("div", {}, `Price: ${o.price[i] === null ? "n/a" : num(o.price[i], 2)}`) : null,
-          o.bars ? h("div", {}, `Volume that minute: ${Math.round(o.bars[i]).toLocaleString("en-US")}`) : null));
+          o.bars ? h("div", {}, `Volume that minute: ${Math.round(o.bars[i]).toLocaleString("en-US")}`) : null,
+          ...(o.walls || []).map(w => { let v = null; w.t.forEach((tt, k) => { if (tt <= o.t[i] && w.v[k] !== null && w.v[k] !== undefined) v = w.v[k]; });
+            return v === null ? null : h("div", {}, h("i", { class: "lg " + (w.scope === "all" ? "lg-dash" : "lg-line"), style: `--c:${wallStyle(w).c}` }),
+              `${w.scope === "all" ? "All-exp" : "0DTE"} ${w.side} wall: ${num(v, v % 1 ? 1 : 0)}`); })));
       }
     }
   }
   host.replaceChildren(...kids);
+}
+
+// Right-hand labels: walls as small tags (dashed outline = all expirations), other levels as plain text. They are
+// spread apart so none overlap, each with a short leader to its line; if there is no room, the least important go.
+function placeTags(svg, tags, x0, top, bot, narrow) {
+  const gap = 15, room = Math.floor((bot - top + 16) / gap);
+  tags.sort((p, q) => p.rank - q.rank);
+  const keep = tags.slice(0, Math.max(1, room)).sort((p, q) => p.at - q.at);
+  for (let i = 1; i < keep.length; i++) keep[i].y = Math.max(keep[i].y, keep[i - 1].y + gap);
+  const over = keep.length ? keep[keep.length - 1].y - (bot + 6) : 0;
+  if (over > 0) { keep[keep.length - 1].y -= over; for (let i = keep.length - 2; i >= 0; i--) keep[i].y = Math.min(keep[i].y, keep[i + 1].y - gap); }
+  for (const t of keep) {
+    const tx = x0 + 9;
+    svg.append(s("path", { d: `M${x0} ${t.at.toFixed(1)}L${x0 + 4} ${t.at.toFixed(1)}L${tx - 1} ${t.y.toFixed(1)}`, fill: "none", stroke: t.c, "stroke-width": 1, opacity: 0.7 }));
+    if (t.pill) {
+      const wd = Math.min(t.text.length * (narrow ? 6 : 6.1) + 12, narrow ? 64 : 120);
+      svg.append(s("rect", { x: tx, y: t.y - 7.5, width: wd, height: 15, rx: 7.5, fill: t.c, "fill-opacity": 0.16, stroke: t.c, "stroke-opacity": 0.6,
+        "stroke-dasharray": t.dash ? "3 2" : null }),
+        s("text", { x: tx + 6, y: t.y + 3.6, class: "ftag", fill: t.c }, t.text));
+    } else svg.append(s("text", { x: tx + 1, y: t.y + 3.6, class: "fax flv" }, t.text));
+  }
 }
 
 // The read under a chart: what the lines did over the last 10 minutes (15 minutes ago shown for context), in plain words, refreshed with the data.
@@ -361,9 +474,10 @@ function render() {
     G.confluence.some(n => names.includes(n)) ? h("div", { class: "grp" }, h("span", { class: "k" }, "Confluence"),
       seg("Confluence ticker", G.confluence.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, pickT)) : null,
     hasZero ? seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
-    zoomButtons("Zoom the charts", f => zoomAt(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
+    zoomButtons("Zoom the charts", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
+    rangeBar(v.t, v.price),
     h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`,
-      h("span", { class: "zhint" }, " · drag a chart to move through the day, pinch or scroll to zoom, double-tap to reset"))));
+      h("span", { class: "zhint" }, " · drag a chart or the bar to move through the day · pinch or Ctrl + scroll to zoom · double-tap to reset"))));
   app.append(confluenceBox(d, G));
   const lv = tk.levels || { list: [], near: {} };
   app.append(h("section", { class: "panel", "aria-label": "Price and levels" },
@@ -417,6 +531,7 @@ function render() {
       h("tbody", {}, pick.map(i => h("tr", {}, [v.t[i], short(v.calls[i], true), short(v.puts[i], true), short(v.delta[i]), short(v.vega[i]),
         short(v.vtraded[i], "plain"), v.vol[i].toLocaleString("en-US"), v.price[i] === null ? "n/a" : num(v.price[i], 2),
         v.unk[i] === null ? "n/a" : Math.round(100 * v.unk[i]) + "%"].map(x => h("td", {}, x)))))))));
+  updRange();
   for (const n of tk.notes || []) app.append(h("div", { class: "sub" }, "Note: " + n));
   app.append(h("div", { class: "sub" }, "Context only. This page describes the flow; it is not a signal and gives no trade instructions."));
 }
