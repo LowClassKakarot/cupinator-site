@@ -32,7 +32,10 @@ function stamps() {                       // this minute and the two before it (
   return out;
 }
 async function openBox(box) {
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(box.iv) }, HOST.key, b64d(box.ct))));
+  const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64d(box.iv) }, HOST.key, b64d(box.ct));
+  if (box.v !== 2) return JSON.parse(new TextDecoder().decode(raw));                // v1: plain JSON inside
+  const text = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+  return JSON.parse(text);
 }
 function saved() { const o = []; try { for (const st of [sessionStorage, localStorage]) { const v = st.getItem("cupsite.key"); if (v) o.push(v); } } catch (e) { } return o; }
 function askPass(box) {

@@ -403,6 +403,16 @@ function dayTickers(list) {                            // "SPY, SPX, QQQ + 5 con
   const conf = ["BLK", "VOO", "VTI", "UUP", "VIX"], main = list.filter(n => !conf.includes(n)), n = list.length - main.length;
   return main.join(", ") + (n ? `${main.length ? " + " : ""}${n} confluence` : "");
 }
+function setCut(m) { F.cut = m === null || m >= SPAN ? null : Math.max(15, Math.min(SPAN, m)); render(); }
+// Phones: a small strip on the right edge to step the replay without scrolling back up to the slider.
+function quickReplay() {
+  const val = F.cut === null ? SPAN : F.cut;
+  const b = (txt, dm, label) => h("button", { onclick: () => setCut(val + dm), "aria-label": label, disabled: (dm > 0 ? val >= SPAN : val <= 15) ? "" : null }, txt);
+  return h("div", { class: "qreplay", role: "group", "aria-label": "Step the replay" },
+    b("+15", 15, "15 minutes later"), b("+5", 5, "5 minutes later"),
+    h("span", { class: "mono" }, F.cut === null ? "end" : tOf(F.cut)),
+    b("−5", -5, "5 minutes earlier"), b("−15", -15, "15 minutes earlier"));
+}
 function pastBar(d) {
   const i = F.days.findIndex(x => x.day === F.day);
   const sel = h("select", { "aria-label": "Day", class: "pick", onchange: e => loadPast(e.target.value) },
@@ -413,13 +423,16 @@ function pastBar(d) {
   if (!d || !d.tickers) return [days];
   const val = F.cut === null ? SPAN : F.cut;
   const lab = h("span", { class: "mono", style: "min-width:150px" }, F.cut === null ? "Replay: full day" : `Replay to ${tOf(F.cut)} ET`);
-  const set = m => { F.cut = m === null || m >= SPAN ? null : Math.max(15, Math.min(SPAN, m)); render(); };
-  const slider = h("input", { type: "range", min: 15, max: SPAN, step: 15, value: val, class: "replay", "aria-label": "Replay to time",
+  const set = setCut;
+  const slider = h("input", { type: "range", min: 15, max: SPAN, step: 5, value: val, class: "replay", "aria-label": "Replay to time",
     oninput: e => { lab.textContent = +e.target.value >= SPAN ? "Replay: full day" : `Replay to ${tOf(+e.target.value)} ET`; }, onchange: e => set(+e.target.value) });
-  const rp = h("div", { class: "zrow" }, lab, h("button", { class: "btn", onclick: () => set(val - 15), "aria-label": "15 minutes earlier" }, "−15m"), slider,
+  const rp = h("div", { class: "zrow" }, lab,
+    h("button", { class: "btn", onclick: () => set(val - 15), "aria-label": "15 minutes earlier" }, "−15m"),
+    h("button", { class: "btn", onclick: () => set(val - 5), "aria-label": "5 minutes earlier" }, "−5m"), slider,
+    h("button", { class: "btn", onclick: () => set(val + 5), "aria-label": "5 minutes later" }, "+5m"),
     h("button", { class: "btn", onclick: () => set(val + 15), "aria-label": "15 minutes later" }, "+15m"),
     h("button", { class: "btn", onclick: () => set(null) }, "Full day"));
-  return [days, rp, h("div", { class: "zhint" }, "Replay shows only what was known at that time: the charts stop there, the reads are the ones from then (saved every 15 minutes), and today's high and low are as they stood.")];
+  return [days, rp, h("div", { class: "zhint" }, "Replay shows only what was known at that time: the charts stop there, the reads are the ones from then (saved every 5 minutes), and today's high and low are as they stood.")];
 }
 
 // ---- Confluence: each ticker's lean in stock terms (VIX and UUP flipped), next to the main ticker's own ----
@@ -455,10 +468,12 @@ function confluenceBox(d, G) {
 }
 
 function render() {
+  if (F.past) document.body.classList.add("past");
   const d = (F.past ? cutView(F.data) : F.data) || {}, app = $("#app");
   for (const k in CH) delete CH[k];
   app.replaceChildren(topbar(F.past ? "Past Flow" : "Flow Read", [h("span", {}, F.past ? (d.day ? `${d.day}` : "") : d.updated ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : "")]));
   if (F.past && F.days) app.append(h("section", { class: "panel pastbar", "aria-label": "Day and replay" }, ...pastBar(d)));
+  if (F.past && d.tickers) app.append(quickReplay());
   if (d.loading) { app.append(h("div", { class: "empty" }, `Loading ${d.day}…`)); return; }
   if (d.error) { app.append(h("div", { class: "banner err" }, d.error)); return; }
   const names = Object.keys(d.tickers || {});
