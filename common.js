@@ -1,4 +1,4 @@
-// Shared helpers for the three dashboard pages. Read-only: every request is a GET.
+// Shared helpers for the dashboard pages. Read-only: every request is a GET.
 "use strict";
 const $ = (sel, el = document) => el.querySelector(sel);
 function h(tag, attrs = {}, ...kids) {
@@ -99,7 +99,7 @@ function store(key, val) {           // per-viewer conveniences only (a remember
 }
 function topbar(active, metaKids) {
   const nav = h("nav", { class: "pages", "aria-label": "Dashboard pages" },
-    [["index.html", "Live"], ["backtests.html", "Backtests"], ["map.html", "Map status"]].map(([href, label]) =>
+    [["index.html", "Live"], ["flow.html", "Flow Read"], ["backtests.html", "Backtests"], ["map.html", "Map status"]].map(([href, label]) =>
       h("a", { href, "aria-current": label === active ? "page" : null }, label)));
   return h("header", { class: "top" },
     h("div", { class: "brand" }, h("h1", {}, "Cupinator"), nav),

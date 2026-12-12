@@ -170,3 +170,13 @@ button.tr[aria-pressed="true"]{background:var(--sel);box-shadow:inset 3px 0 0 va
 .steps-list .sl.cur{background:rgba(90,169,255,.08)}
 .steps-list .sl .dotc{width:9px;height:9px;border-radius:50%;display:inline-block}
 @media (prefers-reduced-motion:reduce){.wn-step.last{animation:none;stroke-dasharray:none}}
+/* flow read (flow.js) */
+.fbox{position:relative;margin-top:6px}
+.fchart{display:block;max-width:100%}
+.fax{fill:#958c84;font-family:var(--mono);font-size:10.5px}
+.fstats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:10px}
+.fstat{font-size:17px;font-weight:600;margin-top:2px}
+.ftip{position:absolute;pointer-events:none;background:#0f0f10;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-size:12.5px;width:190px;z-index:5}
+.ftable{border-collapse:collapse;font-size:12.5px;margin-top:10px;min-width:760px;width:100%}
+.ftable th,.ftable td{text-align:right;padding:5px 8px;border-bottom:1px solid #1e1e20}
+.ftable th{color:var(--dim);font-weight:500}.ftable th:first-child,.ftable td:first-child{text-align:left}
