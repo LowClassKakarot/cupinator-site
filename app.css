@@ -213,6 +213,7 @@ nav.pages a{white-space:nowrap}
 .fread-what{font-weight:600;font-size:14.5px}
 .fread-mean{color:var(--muted)}
 .fread-t{min-width:0;max-width:520px;margin-top:2px}
+@media (max-width:640px){.fread-t{font-size:11px}.fread-t th,.fread-t td{padding:4px 5px;white-space:nowrap}}
 .fread-flags{margin:0;padding-left:18px;color:#ffc48a;font-size:13px}
 .fread-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:13px;align-items:baseline}
 .fread-note{color:var(--faint);font-size:11.5px}
