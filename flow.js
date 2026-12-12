@@ -2,10 +2,10 @@
 "use strict";
 const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
   past: !!window.FLOW_PAST, days: null, day: store("cup.past.d"), cut: null };   // past: the Past Flow tab; cut: replay time
-const C_CALLS = "#4c9bf0", C_PUTS = "#eb6f14", C_LINE = "#e9e3dc", C_PRICE = "#7d766f", C_GRID = "#1d1d21";
-// Price levels: grey family for the day's own levels, gold for the owner's. Dash pattern tells the kinds apart.
-const LV = { today: { c: "#a39a91", dash: null, w: 1, tag: "Today" }, yesterday: { c: "#a39a91", dash: "6 4", w: 1, tag: "Yesterday" },
-  round: { c: "#57514b", dash: "2 4", w: 1, tag: "Round" }, yours: { c: "#d9b44a", dash: null, w: 1.5, tag: "Yours" } };
+const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#1b1d29";
+// Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
+const LV = { today: { c: "#9da1b8", dash: null, w: 1, tag: "Today" }, yesterday: { c: "#9da1b8", dash: "6 4", w: 1, tag: "Yesterday" },
+  round: { c: "#50536a", dash: "2 4", w: 1, tag: "Round" }, yours: { c: "#b69cff", dash: null, w: 1.5, tag: "Yours" } };
 const LVSHORT = { "Today's open": "Open", "Today's high": "High", "Today's low": "Low", "Yesterday's high": "Y high",
   "Yesterday's low": "Y low", "Yesterday's close": "Y close" };
 const wallStyle = w => ({ c: w.side === "call" ? C_CALLS : C_PUTS, dash: w.scope === "all" ? "7 4" : null, w: 1.5 });
@@ -95,7 +95,7 @@ function draw(id) {
   const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" },
     s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: L, y: T - 2, width: pw, height: ph + VB + 4 }))));
   for (const v of ticks(lo, hi, narrow ? 3 : 4)) {
-    svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#4d4843" : C_GRID, "stroke-width": 1 }),
+    svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#474a60" : C_GRID, "stroke-width": 1 }),
       s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "fax" }, o.fmt ? num(v, v > 2000 ? 0 : 1) : short(v, o.money)));
   }
   const st = tstep((b - a) * (narrow ? 1.8 : 1));
@@ -107,7 +107,7 @@ function draw(id) {
   const g = s("g", { "clip-path": `url(#${clip})` });
   if (o.bars) {
     const mx = Math.max(1, ...vis.map(i => o.bars[i])), bw = Math.max(1, pw / (b - a) - 0.6);
-    for (const i of vis) { const bh = VB * 0.9 * o.bars[i] / mx; g.append(s("rect", { x: x(minOf(o.t[i])) - bw / 2, y: T + ph + VB - bh, width: bw, height: bh, fill: "#38332f", rx: 1 })); }
+    for (const i of vis) { const bh = VB * 0.9 * o.bars[i] / mx; g.append(s("rect", { x: x(minOf(o.t[i])) - bw / 2, y: T + ph + VB - bh, width: bw, height: bh, fill: "#303348", rx: 1 })); }
   }
   if (o.price) {
     const ps = vis.map(i => o.price[i]).filter(v => v !== null && v !== undefined);
@@ -164,8 +164,8 @@ function draw(id) {
     if (i === null && vis.length) i = vis[0];
     if (i !== null) {
       const cx = x(minOf(o.t[i]));
-      svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph + VB, stroke: "#6c6660", "stroke-width": 1, "stroke-dasharray": "3 3" }));
-      for (const se of o.series) if (se.vals[i] !== null && se.vals[i] !== undefined) svg.append(s("circle", { cx, cy: y(se.vals[i]), r: 3.5, fill: se.color, stroke: "#141417", "stroke-width": 2 }));
+      svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph + VB, stroke: "#646880", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+      for (const se of o.series) if (se.vals[i] !== null && se.vals[i] !== undefined) svg.append(s("circle", { cx, cy: y(se.vals[i]), r: 3.5, fill: se.color, stroke: "#131522", "stroke-width": 2 }));
       if (F.hover.id === id) {
         const tw = 190, left = cx + 14 + tw > W ? Math.max(0, cx - tw - 14) : cx + 14;
         kids.push(h("div", { class: "ftip", style: `left:${left}px;top:${T + 6}px` },
@@ -372,7 +372,7 @@ function render() {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_LINE}` }), "Price"),
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.today.c};border-top-width:1px` }), "Today open / high / low"),
       h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${LV.yesterday.c}` }), "Yesterday high / low / close"),
-      h("span", {}, h("i", { class: "lg lg-dots", style: `--c:#8a8179` }), "Round numbers"),
+      h("span", {}, h("i", { class: "lg lg-dots", style: `--c:#80849c` }), "Round numbers"),
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.yours.c}` }), "Your levels"),
       (lv.walls || []).length ? [h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Call wall (CW)"),
         h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PUTS}` }), "Put wall (PW)"),
@@ -392,7 +392,7 @@ function render() {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Net calls"),
       h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Net puts (dashed)"),
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price (own scale, right)"),
-      h("span", {}, h("i", { class: "sw", style: "background:#38332f" }), "Volume per minute")),
+      h("span", {}, h("i", { class: "sw", style: "background:#303348" }), "Volume per minute")),
     h("div", { class: "fbox", id: "c-prem" }),
     readBox("Premium read", (v.reads || {}).premium)));
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },

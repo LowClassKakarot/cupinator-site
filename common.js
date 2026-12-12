@@ -44,7 +44,7 @@ function askPass(box) {
     const form = h("form", { class: "panel", style: "width:min(360px,90vw);text-align:center" },
       h("h1", {}, "Cupinator"), h("input", { type: "text", name: "username", value: "cupinator", autocomplete: "username", hidden: true }), pass,
       h("label", { style: "display:block;color:var(--muted);font-size:13px;margin-bottom:12px" }, remember, " Remember on this device"),
-      h("button", { type: "submit", style: "width:100%;padding:11px;border-radius:8px;border:0;background:var(--blue);color:#0a0a0b;font-weight:700;cursor:pointer" }, "Unlock"), err);
+      h("button", { type: "submit", style: "width:100%;padding:11px;border-radius:8px;border:0;background:var(--blue);color:#0b0c14;font-weight:700;cursor:pointer" }, "Unlock"), err);
     const veil = h("div", { style: "position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg)" }, form);
     form.addEventListener("submit", async ev => {
       ev.preventDefault(); err.textContent = "";

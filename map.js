@@ -1,7 +1,7 @@
 // Map status page: docs/map-status.yaml, method by method, with the test plan's progress.
 "use strict";
 const ST = { in_bot: ["IN BOT", "var(--gold)"], passed: ["PASSED", "var(--teal)"], failed: ["FAILED", "var(--coral)"],
-  too_few: ["TOO FEW", "#c98a3a"], forward_only: ["FORWARD ONLY", "#a8572b"], testing: ["TESTING", "var(--blue)"],
+  too_few: ["TOO FEW", "#c49bff"], forward_only: ["FORWARD ONLY", "#9d7bff"], testing: ["TESTING", "var(--blue)"],
   not_tested: ["NOT TESTED", "var(--faint)"] };
 const SC = { done: "var(--teal)", now: "var(--blue)", next: "var(--faint)", locked: "var(--gold)", skipped: "var(--coral)" };
 const P = { data: null, sel: store("cup.method") || "pull" };
@@ -32,8 +32,8 @@ function render() {
       h("div", { class: "head" }, h("h2", {}, "The web, method by method"), h("span", { class: "sub" }, `${c.in_bot || 0} in the bot · click a method for its result`)),
       h("div", { class: "webbox", id: "webnet" }),
       webLegend([["dot", "var(--gold)", "In the bot"], ["dot", "var(--teal)", "Passed"], ["dot", "var(--coral)", "Failed (dimmed)"],
-        ["dot", "var(--blue)", "Testing"], ["dot", "#c98a3a", "Too few"], ["dot", "#a8572b", "Forward only"], ["dot", "#2a2a2d", "Not tested"],
-        ["line", "#c9bfb6", "Feeds into"], ["dash", "var(--teal)", "Provides a target"], ["dots", "var(--coral)", "Gates"]])),
+        ["dot", "var(--blue)", "Testing"], ["dot", "#c49bff", "Too few"], ["dot", "#9d7bff", "Forward only"], ["dot", "#272939", "Not tested"],
+        ["line", "#c3c7da", "Feeds into"], ["dash", "var(--teal)", "Provides a target"], ["dots", "var(--coral)", "Gates"]])),
     sel ? h("aside", { class: "panel", "aria-label": "Selected method" },
       h("div", { class: "k" }, `L${sel.layer} ${(d.layers || [])[sel.layer] || ""}`.toUpperCase()),
       h("h2", { style: "font-size:18px;font-weight:700;margin:4px 0 6px" }, sel.name),
