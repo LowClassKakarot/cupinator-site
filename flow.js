@@ -286,10 +286,14 @@ function cutView(d) {                                // the day as it stood at F
   }
   return out;
 }
+function dayTickers(list) {                            // "SPY, SPX, QQQ + 5 confluence"
+  const conf = ["BLK", "VOO", "VTI", "UUP", "VIX"], main = list.filter(n => !conf.includes(n)), n = list.length - main.length;
+  return main.join(", ") + (n ? `${main.length ? " + " : ""}${n} confluence` : "");
+}
 function pastBar(d) {
   const i = F.days.findIndex(x => x.day === F.day);
   const sel = h("select", { "aria-label": "Day", class: "pick", onchange: e => loadPast(e.target.value) },
-    F.days.map(x => h("option", { value: x.day, selected: x.day === F.day ? "" : null }, `${x.day} (${new Date(x.day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}) · ${x.tickers.join(", ")}`)));
+    F.days.map(x => h("option", { value: x.day, selected: x.day === F.day ? "" : null }, `${x.day} (${new Date(x.day + "T12:00:00").toLocaleDateString("en-US", { weekday: "short" })}) · ${dayTickers(x.tickers)}`)));
   const go = j => { if (j >= 0 && j < F.days.length) loadPast(F.days[j].day); };
   const days = h("div", { class: "zrow" }, h("button", { class: "btn", disabled: i >= F.days.length - 1 ? "" : null, onclick: () => go(i + 1), "aria-label": "Older day" }, "◀"), sel,
     h("button", { class: "btn", disabled: i <= 0 ? "" : null, onclick: () => go(i - 1), "aria-label": "Newer day" }, "▶"));
