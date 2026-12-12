@@ -206,3 +206,13 @@ nav.pages a{white-space:nowrap}
   .webbox .zhint{display:none}
 }
 @media (max-width:400px){.cards3,.cards4{grid-template-columns:minmax(0,1fr)}}
+/* flow read: the read under each chart */
+.fread{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+.fread-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.fread p{margin:0}
+.fread-what{font-weight:600;font-size:14.5px}
+.fread-mean{color:var(--muted)}
+.fread-t{min-width:0;max-width:520px;margin-top:2px}
+.fread-flags{margin:0;padding-left:18px;color:#ffc48a;font-size:13px}
+.fread-grid{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:13px;align-items:baseline}
+.fread-note{color:var(--faint);font-size:11.5px}

@@ -128,6 +128,26 @@ function draw(id) {
   host.replaceChildren(...kids);
 }
 
+// The read under a chart: what the lines did over the last 15 minutes, in plain words, refreshed with the data.
+const CONF = { High: "var(--teal)", Medium: "var(--blue)", Low: "var(--faint)" };
+function readBox(title, r) {
+  if (!r) return null;
+  return h("div", { class: "fread", role: "region", "aria-label": title },
+    h("div", { class: "fread-h" }, h("span", { class: "k" }, `${title} · ${r.as_of || "–"} ET`),
+      h("span", { class: "pill", style: `color:${CONF[r.confidence] || "var(--muted)"}` }, `${(r.confidence || "low").toUpperCase()} CONFIDENCE`)),
+    h("p", { class: "fread-what" }, r.read),
+    h("p", { class: "fread-mean" }, r.meaning),
+    r.rows && r.rows.length ? h("div", { class: "scroll" }, h("table", { class: "ftable mono fread-t" },
+      h("thead", {}, h("tr", {}, ["", "15 min ago", "Now", "Change"].map(x => h("th", {}, x)))),
+      h("tbody", {}, r.rows.map(row => h("tr", {}, row.map(x => h("td", {}, x))))))) : null,
+    (r.flags || []).length ? h("ul", { class: "fread-flags" }, r.flags.map(f => h("li", {}, f))) : null,
+    h("div", { class: "fread-grid" },
+      r.reasons && r.reasons.length ? [h("span", { class: "k" }, "Why"), h("span", {}, r.reasons.join(" · "))] : null,
+      r.confirms ? [h("span", { class: "k" }, "Confirms if"), h("span", {}, r.confirms)] : null,
+      r.cancels ? [h("span", { class: "k" }, "Cancels if"), h("span", {}, r.cancels)] : null),
+    h("div", { class: "fread-note" }, "A description of the flow, refreshed every minute. Not tested yet and not a signal."));
+}
+
 function stat(label, value, cls) { return h("div", {}, h("div", { class: "k" }, label), h("div", { class: "fstat mono " + (cls || "") }, value)); }
 const last = a => a && a.length ? a[a.length - 1] : null;
 
@@ -176,13 +196,15 @@ function render() {
       h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Net puts (dashed)"),
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price (own scale, right)"),
       h("span", {}, h("i", { class: "sw", style: "background:#4a4540" }), "Volume per minute")),
-    h("div", { class: "fbox", id: "c-prem" })));
+    h("div", { class: "fbox", id: "c-prem" }),
+    readBox("Premium read", (v.reads || {}).premium)));
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[F.scope]}`)),
     h("div", { class: "fstats" }, stat("Delta, by direction", short(last(v.delta)) + " shares"), stat("Vega, bought − sold", short(last(v.vega))),
       stat("Vega traded", short(last(v.vtraded), "plain"))),
     h("div", { class: "k", style: "margin-top:10px" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" }),
-    h("div", { class: "k", style: "margin-top:10px" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" })));
+    h("div", { class: "k", style: "margin-top:10px" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }),
+    readBox("Greeks read", (v.reads || {}).greeks)));
   chart($("#c-prem"), { t: v.t, label: "Net call and net put premium", money: true, height: 300, bars: perMin, price: v.price,
     series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],
     empty: "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
