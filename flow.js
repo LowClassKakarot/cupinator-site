@@ -67,7 +67,9 @@ function chart(host, o) {
   if (IO) IO.observe(host);
   let lastT = 0;
   gestures(host, {
-    wheel: "ctrl",
+    wheel: "chart",
+    canZoom: dir => dir < 0 || F.view[1] - F.view[0] < SPAN - 0.5 || !!ZT,   // fully zoomed out: the page scrolls on
+    onWheel: (f, at) => wheelZoom(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
     onDown: () => { stopAnim(); F.vel = 0; lastT = performance.now(); },
     onPan: dx => {
       const now = performance.now(), dt = Math.max(1, now - lastT); lastT = now;
@@ -84,7 +86,23 @@ function zoomAt(f, frac) {
   F.view = [m - fr * w, m - fr * w + w]; clampView(); drawAll();
 }
 // Smooth moves: buttons, reset and the overview bar ease into place; a flick keeps gliding and slows down.
-function stopAnim() { if (F.anim) cancelAnimationFrame(F.anim); F.anim = null; }
+function stopAnim() { if (F.anim) cancelAnimationFrame(F.anim); F.anim = null; if (F.zanim) cancelAnimationFrame(F.zanim); F.zanim = 0; ZT = null; }
+// Wheel zoom: each notch moves a target, and the view eases toward it every frame, so zooming glides instead of jumping.
+let ZT = null;
+function wheelZoom(f, frac) {
+  if (F.anim) { cancelAnimationFrame(F.anim); F.anim = null; }
+  const [a, b] = ZT || F.view, fr = Math.min(1, Math.max(0, frac)), m = a + fr * (b - a), w = Math.min(SPAN, Math.max(10, (b - a) * f));
+  ZT = fit(m - fr * w, w);
+  if (reduced()) { F.view = ZT; ZT = null; clampView(); return drawAll(); }
+  if (F.zanim) return;
+  const step = () => {
+    const [x0, x1] = F.view, [t0, t1] = ZT;
+    if (Math.abs(x0 - t0) + Math.abs(x1 - t1) < 0.05) { F.view = [t0, t1]; ZT = null; F.zanim = 0; }
+    else { F.view = [x0 + (t0 - x0) * 0.3, x1 + (t1 - x1) * 0.3]; F.zanim = requestAnimationFrame(step); }
+    clampView(); drawNow();
+  };
+  F.zanim = requestAnimationFrame(step);
+}
 function animateView(to, ms = 260) {
   stopAnim();
   const from = F.view.slice(), t0 = performance.now();
@@ -757,6 +775,23 @@ function quickReplay() {
     h("span", { class: "mono" }, F.cut === null ? "end" : tOf(F.cut)),
     b("−5", -5, "5 minutes earlier"), b("−15", -15, "15 minutes earlier"));
 }
+// Desktop: the same replay controls inside the bar that stays pinned above the charts, so they're always in reach.
+function pinnedReplay() {
+  const val = F.cut === null ? SPAN : F.cut;
+  const lab = h("span", { class: "mono rt" }, F.cut === null ? "Full day" : `${tOf(F.cut)} ET`);
+  const b = (txt, dm, label) => h("button", { class: "btn", onclick: () => setCut(val + dm), "aria-label": label, disabled: (dm > 0 ? val >= SPAN : val <= 15) ? "" : null }, txt);
+  const slider = h("input", { type: "range", min: 15, max: SPAN, step: 5, value: val, class: "replay", "aria-label": "Replay to time",
+    oninput: e => { lab.textContent = +e.target.value >= SPAN ? "Full day" : `${tOf(+e.target.value)} ET`; }, onchange: e => setCut(+e.target.value) });
+  return h("div", { class: "treplay", role: "group", "aria-label": "Replay" }, h("span", { class: "k" }, "Replay"), lab,
+    b("−15m", -15, "15 minutes earlier"), b("−5m", -5, "5 minutes earlier"), slider, b("+5m", 5, "5 minutes later"), b("+15m", 15, "15 minutes later"),
+    h("button", { class: "btn", onclick: () => setCut(null), disabled: F.cut === null ? "" : null }, "Full day"),
+    h("span", { class: "zhint" }, "← → keys step 5 min"));
+}
+addEventListener("keydown", e => {                      // Past Flow: arrow keys step the replay 5 minutes
+  if (!F.past || F.story || !F.data || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || "")) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault(); setCut((F.cut === null ? SPAN : F.cut) + (e.key === "ArrowRight" ? 5 : -5));
+});
 function pastBar(d) {
   const i = F.days.findIndex(x => x.day === F.day);
   const sel = h("select", { "aria-label": "Day", class: "pick", onchange: e => loadPast(e.target.value) },
@@ -840,7 +875,8 @@ function render() {
     zoomButtons("Zoom the charts", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
     rangeBar(v.t, v.price),
     h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`,
-      h("span", { class: "zhint" }, " · drag a chart or the bar to move through the day · pinch or Ctrl + scroll to zoom · double-tap to reset"))));
+      h("span", { class: "zhint" }, " · drag a chart or the bar to move · scroll or pinch to zoom · double-click to reset")),
+    F.past ? pinnedReplay() : null));
   const cbox = confluenceBox(d, G);
   if (wide()) app.append(cbox);
   const lv = tk.levels || { list: [], near: {} };

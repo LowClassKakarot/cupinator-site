@@ -192,6 +192,15 @@ function gestures(el, cb) {
   // cb.wheel === "ctrl": a plain mouse wheel scrolls the page; Ctrl + wheel (and a trackpad pinch) zooms, a sideways
   // trackpad swipe or Shift + wheel pans. Otherwise every wheel turn zooms.
   if (cb.onZoom) el.addEventListener("wheel", e => {
+    if (cb.wheel === "chart") {        // the charts: the wheel zooms around the pointer, sideways (or Shift) pans; at
+      const sx = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;        // full zoom-out the page scrolls on as usual
+      const k = e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? 300 : 1;
+      if (sx && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) { e.preventDefault(); if (cb.onPan) cb.onPan(-sx * k, 0); return; }
+      const dy = Math.max(-120, Math.min(120, e.deltaY * k));
+      if (!dy || (cb.canZoom && !cb.canZoom(dy > 0 ? 1 : -1))) return;
+      e.preventDefault();
+      (cb.onWheel || cb.onZoom)(Math.exp(dy * (e.ctrlKey ? 0.01 : 0.0022)), pos(e)); lockNow(); return;
+    }
     if (cb.wheel === "ctrl" && !e.ctrlKey && !e.metaKey) {
       const dx = e.shiftKey ? e.deltaY || e.deltaX : e.deltaX;
       if (!dx || (!e.shiftKey && Math.abs(e.deltaX) < Math.abs(e.deltaY))) { if (cb.onPlainWheel) cb.onPlainWheel(); return; }
