@@ -883,15 +883,17 @@ function confluenceBox(d, G) {
     const t = d.tickers[n], sc = scope === "zero" && t.zero && t.zero.t && t.zero.t.length ? "zero" : "all";
     const r = (t[sc] || {}).reads || {}, flip = G.inverse.includes(n) ? -1 : 1;
     const p = r.premium ? (r.premium.lean || 0) : null, g = r.greeks ? (r.greeks.lean || 0) : null;
-    const both = [p, g].filter(x => x), stock = both.length && both.every(x => x === both[0]) ? both[0] * flip : 0;
-    return { p, g, flip, stock, mixed: both.length === 2 && both[0] !== both[1], as: (r.premium || r.greeks || {}).as_of, sc };
+    // The big arrow comes from the Greeks read only (the owner's pick, 2026-12-13, after the --lean backtest: Greeks
+    // alone were the steadiest, premium alone the weakest). Premium is still shown under it, for context.
+    const stock = g ? g * flip : 0;
+    return { p, g, flip, stock, mixed: false, as: (r.greeks || r.premium || {}).as_of, sc };
   };
   const me = leanOf(mainT, F.scope);
   const conf = G.confluence.filter(n => d.tickers[n]).map(n => [n, leanOf(n, "all")]);
   const agree = conf.filter(([, x]) => me.stock && x.stock === me.stock).length;
   const against = conf.filter(([, x]) => me.stock && x.stock === -me.stock).length;
   const sum = me.stock ? `${mainT} leans ${me.stock > 0 ? "up" : "down"}: ${agree} of ${conf.length} confluence tickers lean the same way, ${against} the other way.`
-    : `${mainT} has no clear lean right now (${me.mixed ? "premium and Greeks disagree" : "flat"}).`;
+    : `${mainT} has no clear lean right now (its Greeks read is flat).`;
   const word = x => x > 0 ? "up" : x < 0 ? "down" : "none";
   const pg = (k, v) => h("span", { class: v > 0 ? "up" : v < 0 ? "down" : "" }, `${k}${v === null ? "·" : v > 0 ? "▲" : v < 0 ? "▼" : "–"}`);
   const chip = (n, x, main) => h("span", { class: "cchip" + (main ? " main" : "") + (x.mixed ? " mixed" : x.stock > 0 ? " up" : x.stock < 0 ? " down" : ""),
@@ -899,7 +901,7 @@ function confluenceBox(d, G) {
     h("span", { class: "ct" }, h("b", {}, n), h("i", {}, x.mixed ? "≈" : x.stock > 0 ? "▲" : x.stock < 0 ? "▼" : "–")),
     h("span", { class: "cpg" }, pg("P", x.p), pg("G", x.g)));
   // A neat row of chips that sits in each chart's header, left of the candle-size picker; hover a chip for its details.
-  return h("div", { class: "cstrip", role: "group", "aria-label": "Confluence: " + sum, title: sum + " Each chip is that ticker's lean for stocks from its own premium and Greeks reads (last 10 minutes), when both agree; VIX and UUP are flipped. Not tested as a signal." },
+  return h("div", { class: "cstrip", role: "group", "aria-label": "Confluence: " + sum, title: sum + " Each chip's arrow is that ticker's lean for stocks from its Greeks read (last 10 minutes); P and G underneath are its own premium and Greeks reads; VIX and UUP are flipped. Greeks only was the steadiest in the backtest but has not passed yet: not a signal." },
     chip(mainT, me, true), h("span", { class: "csep" }, me.stock ? `${agree}/${conf.length}` : "vs"),
     ...conf.map(([n, x]) => chip(n, x, false)));
 }
