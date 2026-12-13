@@ -178,9 +178,8 @@ function renderStory() {
       seg("Flow from", [["own", F.ticker], ...others.map(n => [n, n]), ["all", "All"]], F.src, id => { F.src = id; store("cup.story.src", id); render(); })) : null,
     hasPrem("zero") && hasPrem("all") ? seg("Expirations", (wide() ? [["zero", "0DTE only"], ["all", "All expirations"]] : [["zero", "0DTE"], ["all", "All exp"]]), sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
     zoomButtons("Zoom the chart", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
-    rangeBar(v.t, v.price),
     h("div", { class: "showing" }, `${F.ticker} candles · flow from ${F.src === "all" ? "every ticker" : srcName} · ${F.src === "own" ? SCOPE[sc] + " · " + v.source : "0DTE where collected, otherwise all expirations (the confluence tickers always all)"}`,
-      h("span", { class: "zhint" }, " · drag to move · scroll or pinch to zoom · double-click to reset"))));
+      h("span", { class: "zhint" }, " · drag the chart any way to move it · scroll or pinch to zoom · double-click to reset"))));
   const done = evs.filter(e => e.done && e.how), cnt = w => done.filter(e => e.how === w).length;
   const summary = F.src !== "own" ? (!evs.length ? `No unusually big bursts in ${F.src === "all" ? "any ticker's" : srcName + "'s"} flow so far.` :
     `${evs.length} big burst${evs.length > 1 ? "s" : ""} from ${F.src === "all" ? "every ticker" : srcName}, drawn on ${F.ticker}.` + (done.length ? ` 15 minutes after, ${F.ticker} moved with the flow ${cnt("with")} time${cnt("with") === 1 ? "" : "s"}, against it ${cnt("against")}, barely moved ${cnt("flat")}.` : ""))

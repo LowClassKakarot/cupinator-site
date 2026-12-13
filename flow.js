@@ -45,9 +45,10 @@ function ticks(lo, hi, n = 4) {
 // The three charts share one time window (F.view, minutes after 09:30) and one crosshair (F.hover), so dragging or
 // zooming one moves them all. Each chart is redrawn into its own box; the gestures sit on the boxes, which stay put.
 const CH = {};
+const RM = w => w * 0.25;              // the day can be dragged left past 16:00 a little, leaving empty room on the right
 const clampView = () => {
   let [a, b] = F.view, w = Math.min(SPAN, Math.max(10, b - a));
-  a = Math.min(SPAN - w, Math.max(0, a)); F.view = [a, a + w];
+  a = Math.min(SPAN + RM(w) - w, Math.max(0, a)); F.view = [a, a + w];
 };
 function tstep(span) { return [5, 10, 15, 30, 60, 120].find(st => span / st <= 7) || 120; }
 const hm = m => { const t = MIN0 + Math.round(m); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
@@ -68,14 +69,15 @@ function chart(host, o) {
   let lastT = 0;
   gestures(host, {
     wheel: "chart",
+    lock: () => !!o.candles,                          // price charts: a finger moves the chart every way (the page scrolls beside it)
     canZoom: dir => dir < 0 || F.view[1] - F.view[0] < SPAN - 0.5 || !!ZT,   // fully zoomed out: the page scrolls on
     onWheel: (f, at) => wheelZoom(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
     onDown: () => { stopAnim(); F.vel = 0; lastT = performance.now(); },
     onPan: (dx, dy, info) => {
       const c = CH[host.id], cx = c.ctx;
-      // Price charts with a mouse: up/down moves the price scale, and dragging on the price numbers or the tags at the
+      // Price charts (mouse or finger): up/down moves the price scale, and dragging on the price numbers or the tags at the
       // sides stretches or squeezes it (like a trading terminal). Double-click goes back to automatic.
-      if (o.candles && info && info.type === "mouse" && cx && dy) {
+      if (o.candles && info && cx && dy && (info.type === "mouse" || Math.abs(dy) > Math.abs(dx))) {
         const onAxis = info.start[0] < cx.L || info.start[0] > cx.L + cx.pw;
         const yk = host.id + "|" + F.ticker, ym = F.ym[yk] || { lo: cx.lo, hi: cx.hi }, r = ym.hi - ym.lo;
         if (onAxis) { const f = Math.exp(dy * 0.006), mid = (ym.lo + ym.hi) / 2; F.ym[yk] = { lo: mid - r * f / 2, hi: mid + r * f / 2 }; drawAll(); return; }
@@ -126,7 +128,7 @@ function animateView(to, ms = 260) {
   };
   F.anim = requestAnimationFrame(step);
 }
-const fit = (a, w) => { const na = Math.min(SPAN - w, Math.max(0, a)); return [na, na + w]; };
+const fit = (a, w) => { const na = Math.min(SPAN + RM(w) - w, Math.max(0, a)); return [na, na + w]; };
 function zoomTo(f, frac) {
   const [a, b] = F.view, fr = Math.min(1, Math.max(0, frac)), m = a + fr * (b - a), w = Math.min(SPAN, Math.max(10, (b - a) * f));
   animateView(fit(m - fr * w, w));
@@ -926,9 +928,8 @@ function render() {
       seg("Confluence ticker", G.confluence.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, pickT)) : null,
     hasZero ? seg("Expirations", (wide() ? [["zero", "0DTE only"], ["all", "All expirations"]] : [["zero", "0DTE"], ["all", "All exp"]]), sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
     zoomButtons("Zoom the charts", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
-    rangeBar(v.t, v.price),
     h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`,
-      h("span", { class: "zhint" }, " · drag a chart or the bar to move · scroll or pinch to zoom · double-click to reset")),
+      h("span", { class: "zhint" }, " · drag the chart any way to move it · drag the price numbers to stretch · scroll or pinch to zoom · double-click to reset")),
     F.past ? pinnedReplay() : null));
   const conf = () => confluenceBox(d, G);              // a fresh copy for each chart header
   const lv = tk.levels || { list: [], near: {} };
