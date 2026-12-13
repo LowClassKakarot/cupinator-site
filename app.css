@@ -396,3 +396,26 @@ body:not(.ready) .wrap>*:nth-child(4){animation-delay:.12s}body:not(.ready) .wra
 .gexlbl{fill:var(--muted);font-size:10px}
 .dplbl{fill:#c9b8ff;font-size:10px}
 .dplbl,.gexlbl{paint-order:stroke;stroke:#0b0c14;stroke-width:3px;stroke-linejoin:round}
+
+/* Price chart: one row of layer switches, options on demand, the key folded away */
+.layers{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 6px}
+.layers.opts{margin:0 0 8px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;gap:8px 10px}
+.chip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--line2);
+  background:transparent;color:var(--dim);font:500 12.5px/1 var(--sans,inherit);cursor:pointer;transition:background .15s var(--ease),color .15s,border-color .15s}
+.chip:hover{background:var(--hover);color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--sel);border-color:rgba(157,123,255,.45);color:var(--ink)}
+.chip .cdot{width:8px;height:8px;border-radius:50%;opacity:.35;transition:opacity .15s}
+.chip[aria-pressed="true"] .cdot{opacity:1}
+.chip.ghost{border-style:dashed}
+.ckey{margin-top:8px}
+.ckey summary{cursor:pointer;color:var(--faint);font-size:12px;list-style:none}
+.ckey summary::before{content:"▸ ";}.ckey[open] summary::before{content:"▾ "}
+.ckey .legend{margin:8px 0 4px}
+.keylist{margin:4px 0 0;padding-left:18px;color:var(--dim);font-size:12px;line-height:1.55}
+.colcap{font-size:9.5px;letter-spacing:.06em;fill:var(--faint)}
+.collbl{font-size:9.5px;fill:var(--muted);paint-order:stroke;stroke:#0b0c14;stroke-width:3px;stroke-linejoin:round}
+.chip .cs{display:none}
+@media (max-width:640px){
+  .chip{height:26px;padding:0 9px;font-size:12px;gap:5px}.chip .cl{display:none}.chip .cs{display:inline}
+  .chip.desk{display:none}.layers{gap:5px;margin:10px 0 4px}.fohlc .fdp{display:none}.fohlc .fo{display:none}
+}

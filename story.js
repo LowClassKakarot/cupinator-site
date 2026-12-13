@@ -193,12 +193,12 @@ function renderStory() {
       h("div", { class: "row", style: "align-items:center;gap:10px" },
         seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
     h("p", { class: "fread-what", style: "margin:6px 0 4px" }, summary),
-    gexControls(tk), dpControls(tk),
+    ...layerBar(tk),
     h("div", { class: "legend", style: "margin:4px 0 2px" },
       h("span", {}, h("i", { class: "sw", style: `background:${C_CALLS}` }), "Calls"),
       h("span", {}, h("i", { class: "sw", style: `background:${C_PUTS}` }), "Puts"),
       h("span", { class: "sub" }, `above the chart: leaning up for stocks (calls bought, puts sold) · below: leaning down (puts bought, calls sold) · dashed box = sold${inv.length ? " · " + inv.join(" and ") + " are flipped (calls bought there lean down for stocks)" : ""}`)),
-    h("div", { class: "fbox story", id: "c-story" })));
+    h("div", { class: "fbox story", id: "c-story" }), chartKey(tk, lv)));
   const narrowNow = ($("#c-story").clientWidth || 900) < 520;
   chart($("#c-story"), { t: v.t, label: `${F.ticker} candles with the big flow bursts marked`, height: narrowNow ? 400 : 400 + 2 * 124, plain: true, fmt: pfmt,
     levels: (lv.list || []).filter(l => l.kind === "wall" || l.kind === "today"), walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }],
