@@ -1,7 +1,7 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
 const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
-  past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, src: store("cup.story.src") || "own", days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto", gex: store("cup.flow.gex") || "zero", gexb: store("cup.flow.gexb") || "oi", dp: store("cup.flow.dp2") || "levels", dpmin: store("cup.flow.dpmin") || "10000000",
+  past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, src: store("cup.story.src") || "own", days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto", gex: store("cup.flow.gex") || "zero", gexb: store("cup.flow.gexb2") || "auto", dp: store("cup.flow.dp2") || "levels", dpmin: store("cup.flow.dpmin") || "10000000",
   gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", opts: false };   // past: the Past Flow tab; cut: replay time
 const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
 const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#1b1d29";
@@ -269,8 +269,12 @@ function draw(id) {
       for (const v of [plo, phi]) svg.append(s("text", { x: L + pw + 5, y: py(v) + 4, class: "fax" }, num(v, v > 2000 ? 0 : 2)));
     }
   }
-  if (o.gex && F.gmap !== "off") gexMap(o.gex, g, x, y, a, b, lo, hi);   // GEX nodes behind everything else
   const tags = [];                                   // right-hand labels, laid out together below so none overlap
+  if (o.gex && F.gmap !== "off") {                   // GEX nodes behind everything else, the king tagged on the right
+    gexMap(o.gex, g, x, y, a, b, lo, hi);
+    const kg = heaviest(o.gex)[0];
+    if (kg && y(kg.k) >= T && y(kg.k) <= T + ph) tags.push({ y: y(kg.k), at: y(kg.k), rank: 0.2, c: C_KING, pill: true, text: `★ ${narrow && kg.k >= 1000 ? Math.round(kg.k) : num(kg.k, kg.k % 1 ? 1 : 0)}` });
+  }
   if (o.levels) {                                    // level lines first, so the price line sits on top
     for (const l of LVL.filter(l => l.kind !== "wall")) {
       const ly = y(l.p); if (ly < T - 1 || ly > T + ph + 1) continue;
@@ -408,14 +412,16 @@ const GEXC = { oi: [1, 2], vol: [3, 4] };
 const gmoney = v => { const a = Math.abs(v); return "$" + (a >= 1e9 ? (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? Math.round(a / 1e6) + "M" : a >= 1e3 ? Math.round(a / 1e3) + "K" : Math.round(a)); };
 // Where the GEX comes from (Options > GEX from): Unusual Whales' 5-minute open interest or volume snapshots, or our
 // own volume GEX from the 0DTE trade tape, every minute: plain volume, or directional (the dealers' side, signed).
-const tapeOn = gex => (F.gexb === "tape" || F.gexb === "dir") && Object.keys((gex || {}).tape || {}).length > 0;
+const hasTape = gex => Object.keys((gex || {}).tape || {}).length > 0;
+const GB = gex => F.gexb === "auto" ? (hasTape(gex) ? "tape" : "vol") : (F.gexb === "tape" || F.gexb === "dir") && !hasTape(gex) ? "vol" : F.gexb;
+const tapeOn = gex => GB(gex) === "tape" || GB(gex) === "dir";
 const gsnaps = gex => tapeOn(gex) ? gex.tape : (gex || {})[gscope()] || {};
-function grows(s) {                                    // a snapshot's rows as {k, c (blue), p (red)} sizes
-  if (F.gexb === "dir") return s.map(r => { const n = (r[3] || 0) + (r[4] || 0); return { k: r[0], c: Math.max(n, 0), p: Math.max(-n, 0) }; });
-  const [ci, pi] = F.gexb === "tape" ? [1, 2] : GEXC[F.gexb] || GEXC.oi;
+function grows(s, b) {                                 // a snapshot's rows as {k, c (blue), p (red)} sizes
+  if (b === "dir") return s.map(r => { const n = (r[3] || 0) + (r[4] || 0); return { k: r[0], c: Math.max(n, 0), p: Math.max(-n, 0) }; });
+  const [ci, pi] = b === "tape" ? [1, 2] : GEXC[b] || GEXC.oi;
   return s.map(r => ({ k: r[0], c: Math.abs(r[ci] || 0), p: Math.abs(r[pi] || 0) }));
 }
-const gname = gex => tapeOn(gex) ? (F.gexb === "dir" ? "directional" : "volume, 1 min") : F.gexb === "vol" ? "volume" : "OI";
+const gname = gex => ({ dir: "directional", tape: "volume, 1 min", vol: "volume", oi: "open interest" })[GB(gex)];
 function gexSnap(gex) {
   if (F.gex === "off") return null;
   const sn = gsnaps(gex), cutT = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut);
@@ -448,57 +454,63 @@ function column(svg, cls, rows, y, x0, len, T, ph, lo, hi, step, label, capY, fm
 }
 function gexBars(gex, svg, y, x0, len, T, ph, lo, hi, narrow, capY) {
   const sn = gexSnap(gex); if (!sn || !sn.s || !sn.s.length) return null;
-  const rows = grows(sn.s).filter(r => r.c + r.p > 0);
+  const rows = grows(sn.s, GB(gex)).filter(r => r.c + r.p > 0);
   if (!rows.length) return null;
   const ks = rows.map(r => r.k).sort((a, b) => a - b), steps = ks.slice(1).map((k, i) => k - ks[i]).filter(d => d > 0);
   const step = steps.length ? Math.min(...steps) : 1;
   column(svg, "gexbars", rows.map(r => ({ k: r.k, tot: r.c + r.p, parts: [[r.c, C_CALLS], [r.p, C_PUTS]] })), y, x0, len, T, ph, lo, hi, step,
-    narrow ? "GEX" : tapeOn(gex) ? (F.gexb === "dir" ? "GEX dir" : "GEX vol") : `GEX ${F.gex === "all" ? "all" : "0DTE"}`, capY, gmoney);
+    narrow ? "GEX" : tapeOn(gex) ? (GB(gex) === "dir" ? "GEX dir" : "GEX vol") : `GEX ${GB(gex) === "vol" ? "vol" : F.gex === "all" ? "all" : "0DTE"}`, capY, gmoney);
   return { rows, at: sn.at, step };
 }
-// The GEX node map: a dot for each strike at each 5-minute snapshot, behind the candles. Blue where calls hold more,
-// red where puts do; bigger and brighter = more gamma, so the nodes show as rows of big dots forming through the day.
-// The biggest strike of each snapshot gets a light centre. Only snapshots up to the replay time; worked out once per
-// setting, not every frame.
+// The GEX node map, made from VOLUME by default (the owner's pick, 2026-12-13, after Slayer's nodes): at each 5-minute
+// snapshot the net gamma per strike (calls - puts; blue +, red -). The KING node is the strike with the biggest net
+// size; besides it only the next biggest strikes at least NODE_MIN of the king's size are shown, NODE_TOP in all. So
+// a king of $1M with strikes of $750K, $500K and many of $200K shows the king, $750K and $500K only.
+// Facts about where the gamma sits, not targets. Only snapshots up to the replay time; worked out once per setting.
+const NODE_TOP = 3, NODE_MIN = 0.25;
 const gscope = () => F.gex === "off" ? F.gexs || "zero" : F.gex;
+const nets = (s, b) => grows(s, b).map(r => ({ k: r.k, v: r.c - r.p })).filter(r => r.v);
+function topNodes(s, b) {                               // [{k, v}] king first, then up to two more of 25%+ its size
+  const all = nets(s, b).sort((p, q) => Math.abs(q.v) - Math.abs(p.v));
+  return all.length ? all.slice(0, NODE_TOP).filter(r => Math.abs(r.v) >= NODE_MIN * Math.abs(all[0].v)) : [];
+}
 function gexCells(gex) {
-  const sc = tapeOn(gex) ? "tape" : gscope(), cut = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut), key = `${sc}|${F.gexb}|${cut}`;
+  const b = GB(gex), sc = tapeOn(gex) ? "tape" : gscope(), cut = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut), key = `${sc}|${b}|${cut}`;
   gex._cells = gex._cells || {};
   if (gex._cells[key]) return gex._cells[key];
   const sn = gsnaps(gex), ks = Object.keys(sn).filter(k => k <= cut).sort();
   let mx = 0, step = Infinity;
   const snaps = ks.map(k => {
-    const rows = grows(sn[k].s || []).filter(r => r.c + r.p > 0);
-    const kk = rows.map(r => r.k).sort((p, q) => p - q);
+    const kk = (sn[k].s || []).map(r => r[0]).sort((p, q) => p - q);
     for (let i = 1; i < kk.length; i++) if (kk[i] > kk[i - 1]) step = Math.min(step, kk[i] - kk[i - 1]);
-    for (const r of rows) mx = Math.max(mx, r.c + r.p);
-    return { m: minOf(k), rows };
+    const top = topNodes(sn[k].s || [], b);
+    if (top.length) mx = Math.max(mx, Math.abs(top[0].v));
+    return { m: minOf(k), top, at: k };
   });
   const dots = []; let lastM = -99, j = -1;
   snaps.forEach((s1, i) => {                     // a column of dots every 5 minutes or more (and the newest snapshot)
     if (s1.m - lastM < 5 && i < snaps.length - 1) return;
     lastM = s1.m; j++;
-    let top = null; for (const r of s1.rows) if (!top || r.c + r.p > top.c + top.p) top = r;
-    for (const r of s1.rows) {
-      const q = Math.sqrt((r.c + r.p) / (mx || 1)); if (q < 0.12) continue;      // the very smallest would only be noise
-      dots.push({ i: j, m: s1.m, k: r.k, col: r.c >= r.p ? C_CALLS : C_PUTS, q, king: r === top });
-    }
+    s1.top.forEach((r, n) => dots.push({ i: j, m: s1.m, k: r.k, col: r.v > 0 ? C_CALLS : C_PUTS, q: Math.sqrt(Math.abs(r.v) / (mx || 1)), king: n === 0 }));
   });
-  return (gex._cells[key] = { dots, step: isFinite(step) ? step : 5 });
+  const last = snaps.length ? snaps[snaps.length - 1] : null;
+  return (gex._cells[key] = { dots, step: isFinite(step) ? step : 5, last });
 }
 function gexMap(gex, g, x, y, a, b, lo, hi) {
   const { dots, step } = gexCells(gex); if (!dots.length) return;
   const gap = Math.abs(x(a + 5) - x(a)), every = gap >= 7 ? 1 : Math.ceil(7 / Math.max(gap, 0.1));   // thin out when zoomed out
-  const rowH = Math.abs(y(0) - y(step)), rMax = Math.max(1.2, Math.min(4.2, rowH * 0.42, gap * every * 0.45));
+  const rowH = Math.abs(y(0) - y(step)), rMax = Math.max(1.6, Math.min(4.4, rowH * 0.45, gap * every * 0.45));
   const gg = s("g", { class: "gexmap" });
   for (const d of dots) {
     if (d.i % every || d.m < a || d.m > b || d.k < lo || d.k > hi) continue;
-    const cx = x(d.m), cy = y(d.k), r = Math.max(0.7, rMax * (0.25 + 0.75 * d.q));
-    gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: r.toFixed(2), fill: d.col, "fill-opacity": (0.18 + 0.72 * d.q).toFixed(2) }));
-    if (d.king && r > 1.6) gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: (r * 0.45).toFixed(2), fill: "#ffffff", "fill-opacity": 0.75 }));
+    const cx = x(d.m), cy = y(d.k), r = Math.max(1, rMax * (0.45 + 0.55 * d.q));
+    gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: r.toFixed(2), fill: d.col, "fill-opacity": (0.4 + 0.6 * d.q).toFixed(2) }));
+    if (d.king && r > 1.6) gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: (r * 0.42).toFixed(2), fill: "#ffffff", "fill-opacity": 0.8 }));
   }
   g.append(gg);
 }
+// The newest snapshot's nodes, for the line above the chart and the king's tag: [{k, v}] or [].
+function heaviest(gex) { const c = gexCells(gex); return c.last ? c.last.top.map(r => ({ ...r, at: c.last.at })) : []; }
 function gexAt(gx, price) {                            // the crosshair's strike: its call and put gamma
   const r = gx.rows.reduce((b, r) => Math.abs(r.k - price) < Math.abs(b.k - price) ? r : b, gx.rows[0]);
   if (Math.abs(r.k - price) > gx.step) return null;
@@ -507,7 +519,7 @@ function gexAt(gx, price) {                            // the crosshair's strike
 
 // Dark pool (Unusual Whales, SPY and QQQ; SPX shows SPY's moved onto the SPX scale): big prints as purple dots sized by
 // dollars, and shares by price so far as bars from the left edge. Only prints up to the replay time are used.
-const C_DP = "#b69cff";
+const C_DP = "#b69cff", C_KING = "#ffd27a";
 const dpCut = () => F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut);
 const dpOn = w => F.dp === "both" || F.dp === w;
 // The day's biggest dark pool prices so far (shares by price step), at least 3 steps apart; added up once per replay time.
@@ -650,10 +662,14 @@ function layerBar(tk) {
   const opts = F.opts && (hasG || hasD) ? h("div", { class: "layers opts" },
     hasG ? h("span", { class: "k" }, "GEX") : null,
     hasG ? seg("GEX expirations", [["zero", "0DTE"], ["all", "All exp"]], gexScope, id => { F.gexs = id; store("cup.flow.gexs", id); set("gex", id, "cup.flow.gex"); }) : null,
-    hasG ? seg("GEX from", [["oi", "Open interest"], ["vol", "Volume (5 min)"], ...(Object.keys((tk.gex || {}).tape || {}).length ? [["tape", "Volume (1 min)"], ["dir", "Directional"]] : [])], F.gexb, id => set("gexb", id, "cup.flow.gexb")) : null,
+    hasG ? seg("GEX from", [["auto", "Volume (auto)"], ["oi", "Open interest"], ["vol", "Volume (5 min)"], ...(hasTape(tk.gex) ? [["tape", "Volume (1 min)"], ["dir", "Directional"]] : [])], F.gexb, id => set("gexb", id, "cup.flow.gexb2")) : null,
     hasD ? h("span", { class: "k" }, "Prints") : null,
     hasD ? seg("Smallest print shown", [["2000000", "$2M+"], ["5000000", "$5M+"], ["10000000", "$10M+"], ["25000000", "$25M+"]], String(F.dpmin), id => set("dpmin", id, "cup.flow.dpmin")) : null) : null;
-  return [row, opts];
+  const hv = F.gmap !== "off" && hasG ? heaviest(tk.gex) : [];      // the nodes now, like Slayer's "Heaviest" line
+  const heavy = hv.length ? h("div", { class: "heavy mono" }, h("span", { class: "k" }, `Heaviest · ${hv[0].at}`),
+    ...hv.map((r, i) => h("span", {}, i ? null : h("b", { style: `color:${C_KING}` }, "★ "), num(r.k, r.k % 1 ? 1 : 0), " ",
+      h("em", { style: `color:${r.v > 0 ? C_CALLS : C_PUTS}` }, (r.v > 0 ? "+" : "−") + gmoney(r.v))))) : null;
+  return [row, opts, heavy];
 }
 // What everything on the chart is, out of the way until asked for.
 function chartKey(tk, lv) {
@@ -668,11 +684,11 @@ function chartKey(tk, lv) {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.yours.c}` }), "Your levels"),
       (lv.walls || []).length ? h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), h("i", { class: "lg lg-line", style: `--c:${C_PUTS}` }), "Call / put wall (solid 0DTE, dashed all expirations)") : null),
     h("ul", { class: "keylist" },
-      F.gmap !== "off" && Object.keys((tk.gex || {})[gscope()] || {}).length ? h("li", {}, `GEX map: a dot for each strike at each 5-minute snapshot, behind the candles; blue where calls hold more, red where puts do; bigger and brighter = more gamma. The dot with a white centre is the biggest strike at that time, where the nodes form. Whether price turns at them is being tested (scripts\\backtest_gex_nodes.py).`) : null,
-      sn ? h("li", {}, `GEX column (right): gamma exposure at each strike as of ${sn.at} ET. ${tapeOn(tk.gex) ? (F.gexb === "dir"
+      F.gmap !== "off" && heaviest(tk.gex || {}).length ? h("li", {}, `GEX nodes (dots): from ${gname(tk.gex)}${GB(tk.gex) === "tape" ? " (worked out here every minute from today's 0DTE trades)" : ""}. Every 5 minutes the net gamma per strike (calls minus puts; blue +, red -); the KING node (white centre, ★ tag on the right) is the biggest, and only up to ${NODE_TOP - 1} more strikes are shown, each at least ${Math.round(NODE_MIN * 100)}% of the king's size. "Heaviest" above the chart lists them now. Whether price turns at them is being tested (backtest_gex_nodes.py, backtest_gex_volume_nodes.py).`) : null,
+      sn ? h("li", {}, `GEX column (right): gamma exposure at each strike as of ${sn.at} ET. ${tapeOn(tk.gex) ? (GB(tk.gex) === "dir"
         ? "Directional, worked out here every minute from today's 0DTE trades: the dealers' side, signed (a customer buy = the dealer sold, short gamma). Blue = dealers long gamma at that strike, red = short. This assumes dealers take the other side of every trade."
         : "Volume, worked out here every minute from today's 0DTE trades (contracts traded so far x gamma), calls blue and puts red.")
-        : `From ${F.gexb === "vol" ? "today's volume" : "open interest"}, ${F.gex === "all" ? "all expirations" : "0DTE"}, calls blue and puts red (Unusual Whales, every 5 minutes).`} The two biggest show their size. The map uses the same source. Our earlier research found open-interest GEX the better read of how wide the next hours will be; volume and directional did not beat it.`) : null,
+        : `From ${GB(tk.gex) === "vol" ? "today's volume" : "open interest"}, ${F.gex === "all" ? "all expirations" : "0DTE"}, calls blue and puts red (Unusual Whales, every 5 minutes).`} The two biggest show their size. The map uses the same source. Our earlier research found open-interest GEX the better read of how wide the next hours will be; volume and directional did not beat it.`) : null,
       dp ? h("li", {}, `Dark pool: ${dp.src} trades off the exchanges of $100K or more${dp.src !== F.ticker ? `, moved onto the ${F.ticker} scale with that minute's ${F.ticker} / ${dp.src} price` : ""}. Purple lines (DP): the ${"prices"} with the most dark pool shares so far today (the label shows the shares; the thickest line is the biggest). Dots, when switched on: prints of ${gmoney(+F.dpmin || 1e7)} or more, those in the same candle at about the same price as one dot (size = dollars).${dp.away ? ` ${dp.away.toLocaleString("en-US")} prints priced away from the market at their time (average-price or late reports) are left off.` : ""}`) : null,
       h("li", {}, "Facts about price, not targets. Our tests have not found that price is pulled to walls; whether it reacts at GEX or dark pool levels has not been tested yet.")));
 }
