@@ -110,10 +110,25 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function store(key, val) {           // per-viewer conveniences only (a remembered tab); never required
   try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; }
 }
+const TAB_ICON = {           // simple line icons for the phone tab bar
+  "Live": "M3 12h4l2.5-6 4 12 2.5-6H21",
+  "Flow Read": "M5 20V11M12 20V4M19 20v-7",
+  "Past Flow": "M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z",
+  "Flow Story": "M4 5h16v11H9l-5 4z",
+  "Backtests": "M10 3h4M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 7 21h10a1.6 1.6 0 0 0 1.5-2.5L13 9V3",
+  "Map status": "M6 6a2 2 0 1 0 0 .1M18 6a2 2 0 1 0 0 .1M12 18a2 2 0 1 0 0 .1M7.5 7.5l3.5 9M16.5 7.5l-3.5 9M8 6h8" };
+const TAB_SHORT = { "Flow Read": "Flow", "Past Flow": "Past", "Flow Story": "Story", "Backtests": "Tests", "Map status": "Map" };
 function topbar(active, metaKids) {
+  const pages = [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["story.html", "Flow Story"], ["backtests.html", "Backtests"], ["map.html", "Map status"]];
   const nav = h("nav", { class: "pages", "aria-label": "Dashboard pages" },
-    [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["story.html", "Flow Story"], ["backtests.html", "Backtests"], ["map.html", "Map status"]].map(([href, label]) =>
-      h("a", { href, "aria-current": label === active ? "page" : null }, label)));
+    pages.map(([href, label]) => h("a", { href, "aria-current": label === active ? "page" : null }, label)));
+  // Phones: the same pages as a tab bar along the bottom, in reach of a thumb (one, outside the page's own layout).
+  const NS = "http://www.w3.org/2000/svg";
+  const icon = d => { const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); svg.append(p); return svg; };
+  document.querySelectorAll("nav.tabbar").forEach(e => e.remove());
+  document.body.append(h("nav", { class: "tabbar", "aria-label": "Dashboard pages (phone)" },
+    pages.map(([href, label]) => h("a", { href, "aria-current": label === active ? "page" : null }, icon(TAB_ICON[label] || ""), h("span", {}, TAB_SHORT[label] || label)))));
   return h("header", { class: "top" },
     h("div", { class: "brand" }, h("h1", {}, "Cupinator"), nav),
     h("div", { class: "meta", id: "meta" }, [...(metaKids || []), h("button", { class: "pill", style: "background:none;cursor:pointer", title: "Forget the passphrase on this device", onclick: lockSite }, "LOCK")]));
@@ -195,3 +210,5 @@ function zoomButtons(label, onZoom, onReset) {
     h("button", { class: "btn ghost", "aria-label": "Zoom in", onclick: () => onZoom(1 / 1.6) }, "+"),
     h("button", { class: "btn ghost", onclick: onReset }, "Reset"));
 }
+
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));   // the app helper (installable on phones)

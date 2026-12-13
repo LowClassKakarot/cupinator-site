@@ -419,3 +419,79 @@ body:not(.ready) .wrap>*:nth-child(4){animation-delay:.12s}body:not(.ready) .wra
   .chip{height:26px;padding:0 9px;font-size:12px;gap:5px}.chip .cl{display:none}.chip .cs{display:inline}
   .chip.desk{display:none}.layers{gap:5px;margin:10px 0 4px}.fohlc .fdp{display:none}.fohlc .fo{display:none}
 }
+/* ---- Phones (2026-12-13): one clean column, the chart first, details on tap ---- */
+.blist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.blist li{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;box-shadow:inset 3px 0 0 rgba(130,184,255,.55)}
+.blist li.down{box-shadow:inset 3px 0 0 rgba(255,107,125,.6)}
+.bl-h{display:flex;gap:10px;align-items:baseline;font-weight:600;font-size:13.5px}.bl-h b{color:var(--faint);min-width:14px}
+.bl-s{color:var(--dim);font-size:11.5px;margin-top:2px}
+.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
+.seg button{white-space:nowrap;flex:0 0 auto}
+@media (max-width:640px){
+  header.top{flex-direction:column;align-items:stretch;gap:6px;padding:10px 16px 6px}
+  header.top .brand{flex-wrap:nowrap;flex-direction:column;align-items:stretch;gap:8px}
+  header.top h1{font-size:17px}
+  nav.pages{flex-wrap:nowrap;overflow-x:auto;width:100%}
+  nav.pages a{padding:5px 10px;min-height:32px;font-size:13px}
+  header.top .meta{font-size:11.5px}
+  .wrap > *{margin-bottom:10px}
+  .toolbar{gap:8px;padding:8px}
+  .toolbar .k,.toolbar .zbtns,.toolbar .showing{display:none}
+  .toolbar .grp{max-width:100%;min-width:0}
+  .seg button{min-height:32px;padding:4px 10px;font-size:12.5px}
+  .head .sub{display:none}
+  .head h2{font-size:15px}
+  .ccards{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:6px}
+  .ccard{padding:7px 8px;border-radius:9px}
+  .ccard .cc-s,.ccard .cc-f{display:none}
+  .cc-v{font-size:13.5px}
+  section[aria-label="Confluence"] .fread-note{display:none}
+  section[aria-label="Confluence"] .fread-what{font-size:13.5px;margin:6px 0 8px!important}
+  .fstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}
+  .fstat{font-size:15px}
+  .legend{font-size:11.5px;gap:4px 12px}
+  .fread-what{font-size:14px}
+  .fread-mean{font-size:13px}
+  .rstep{display:none}
+  .pastbar .zhint{display:none}
+  .pastbar .pick{min-width:0;flex:1}
+}
+/* Past Flow on phones: the replay steps as a bar along the bottom */
+@media (max-width:900px){
+  body.past .wrap{padding-right:16px;padding-bottom:84px}
+  body.past header.top{margin-right:-16px;padding-right:16px}
+  .qreplay{flex-direction:row-reverse;top:auto;bottom:max(10px,env(safe-area-inset-bottom));left:0;right:0;margin:0 auto;width:max-content;transform:none;animation:none;gap:6px;padding:6px}
+  .qreplay button{min-width:52px;min-height:40px}
+  .qreplay span{align-self:center;min-width:46px;padding:0 4px}
+}
+@media (max-width:640px){.fstat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:640px){.layers:not(.opts){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-2px;padding:1px 2px}.layers::-webkit-scrollbar{display:none}.layers .chip{flex:0 0 auto}}
+/* Phones: a tab bar along the bottom for the pages, the ticker bar pinned at the top */
+nav.tabbar{display:none}
+@media (max-width:640px){
+  nav.pages{display:none}
+  nav.tabbar{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(12,13,21,.92);border-top:1px solid rgba(160,150,255,.12);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+  nav.tabbar a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;border-radius:10px;color:var(--faint);
+    text-decoration:none;font-size:10.5px;letter-spacing:.01em;-webkit-tap-highlight-color:transparent}
+  nav.tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  nav.tabbar a[aria-current="page"]{color:#d9ceff}
+  nav.tabbar a[aria-current="page"] svg{stroke:#b69cff;filter:drop-shadow(0 0 6px rgba(157,123,255,.45))}
+  nav.tabbar a:active{background:rgba(157,123,255,.1)}
+  body{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  header.top{padding-top:12px}
+  header.top .brand{flex-direction:row;align-items:center}
+  .toolbar.stick{position:sticky;top:0;z-index:25;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;padding:6px;
+    border-radius:12px;background:rgba(19,21,34,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .toolbar.stick::-webkit-scrollbar{display:none}
+  .toolbar.stick > *{flex:0 0 auto}
+  .toolbar .rangebar,.toolbar .rb-t,#rangebar,.toolbar .rbwrap{display:none}
+  .toolbar .seg{overflow:visible}
+}
+@media (max-width:900px){
+  .qreplay{bottom:calc(76px + env(safe-area-inset-bottom))}
+  body.past .wrap{padding-bottom:150px}
+}
+@media (min-width:641px) and (max-width:900px){.qreplay{bottom:max(10px,env(safe-area-inset-bottom))}}
+@media (max-width:640px){.toolbar.stick .k{display:inline;font-size:9.5px;letter-spacing:.08em;margin-left:4px}.toolbar.stick .grp{gap:5px}}

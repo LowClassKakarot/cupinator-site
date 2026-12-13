@@ -176,7 +176,7 @@ function renderStory() {
     h("div", { class: "grp" }, h("span", { class: "k" }, "Chart"), seg("Ticker", names.map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); })),
     others.length ? h("div", { class: "grp" }, h("span", { class: "k" }, "Flow from"),
       seg("Flow from", [["own", F.ticker], ...others.map(n => [n, n]), ["all", "All"]], F.src, id => { F.src = id; store("cup.story.src", id); render(); })) : null,
-    hasPrem("zero") && hasPrem("all") ? seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
+    hasPrem("zero") && hasPrem("all") ? seg("Expirations", (wide() ? [["zero", "0DTE only"], ["all", "All expirations"]] : [["zero", "0DTE"], ["all", "All exp"]]), sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
     zoomButtons("Zoom the chart", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
     rangeBar(v.t, v.price),
     h("div", { class: "showing" }, `${F.ticker} candles · flow from ${F.src === "all" ? "every ticker" : srcName} · ${F.src === "own" ? SCOPE[sc] + " · " + v.source : "0DTE where collected, otherwise all expirations (the confluence tickers always all)"}`,
@@ -197,7 +197,8 @@ function renderStory() {
     h("div", { class: "legend", style: "margin:4px 0 2px" },
       h("span", {}, h("i", { class: "sw", style: `background:${C_CALLS}` }), "Calls"),
       h("span", {}, h("i", { class: "sw", style: `background:${C_PUTS}` }), "Puts"),
-      h("span", { class: "sub" }, `above the chart: leaning up for stocks (calls bought, puts sold) · below: leaning down (puts bought, calls sold) · dashed box = sold${inv.length ? " · " + inv.join(" and ") + " are flipped (calls bought there lean down for stocks)" : ""}`)),
+      wide() ? h("span", { class: "sub" }, `above the chart: leaning up for stocks (calls bought, puts sold) · below: leaning down (puts bought, calls sold) · dashed box = sold${inv.length ? " · " + inv.join(" and ") + " are flipped (calls bought there lean down for stocks)" : ""}`)
+        : h("span", { class: "sub" }, "numbered dots = bursts, listed below")),
     h("div", { class: "fbox story", id: "c-story" }), chartKey(tk, lv)));
   const narrowNow = ($("#c-story").clientWidth || 900) < 520;
   chart($("#c-story"), { t: v.t, label: `${F.ticker} candles with the big flow bursts marked`, height: narrowNow ? 400 : 400 + 2 * 124, plain: true, fmt: pfmt,
@@ -206,6 +207,11 @@ function renderStory() {
     bandTop: narrowNow ? 0 : 124, bandBot: narrowNow ? 0 : 124, after: storyLayer(evs, F.ticker) });
   if (evs.length) app.append(h("section", { class: "panel", "aria-label": "Every burst" },
     h("div", { class: "head" }, h("h2", {}, "Every burst"), h("span", { class: "sub" }, "the same as the callouts, as a list")),
+    !wide() ? h("ol", { class: "blist" }, evs.map(e => h("li", { class: e.lean > 0 ? "up" : "down" },
+      h("div", { class: "bl-h" }, h("b", { class: "mono" }, String(e.n)), h("span", { class: "mono" }, e.t),
+        h("span", { style: `color:${KIND[e.kind].c()}` }, `${e.src && e.src !== F.ticker ? e.src + " " : ""}${KIND[e.kind].name} ${e.side}`)),
+      h("div", { class: "bl-s mono" }, `${short(e.amt, true)} in 5 min · ${num(e.r, 1)}× usual`),
+      h("div", { class: "bl-s mono" }, e.move === null ? "price n/a" : `${F.ticker} ${e.done ? "next 15 min" : `so far (${e.mins} min)`}: ${signed(e.move)}${e.done && e.how ? " · " + howWord[e.how] : ""}`)))) :
     h("div", { class: "scroll" }, h("table", { class: "ftable mono" },
       h("thead", {}, h("tr", {}, ["#", "Time", "Flow", "What", "Net in 5 min", "vs usual", `${F.ticker} then`, "15 min after", ""].map(x => h("th", {}, x)))),
       h("tbody", {}, evs.map(e => h("tr", {}, [String(e.n), `${e.from}–${e.t}`, e.src + (e.flip < 0 ? " (flipped)" : ""), `${KIND[e.kind].name} ${e.side}`, short(e.amt, true), `${num(e.r, 1)}×`,
@@ -220,6 +226,6 @@ function renderStory() {
         h("tbody", {}, by.map(r => h("tr", {}, r.map(x => h("td", {}, String(x))))))))));
   }
   updRange();
-  app.append(h("div", { class: "sub fread-note" }, `How a burst is picked: one side's net premium over 5 minutes at least ${ST.ratio}× that day's usual 5-minute size so far (from ${ST.from}), the biggest one when the same kind comes within ${ST.gap} minutes, at most ${ST.max} a day per ticker (${ST.maxAll} in All, the biggest). Each ticker is measured against its own usual size, so a small ticker can show as many bursts as SPX. Up to 15 minutes after a burst the outcome is "so far" and can still change.`),
+  app.append(h("details", { class: "ckey" }, h("summary", {}, "How a burst is picked"), h("div", { class: "sub fread-note" }, `How a burst is picked: one side's net premium over 5 minutes at least ${ST.ratio}× that day's usual 5-minute size so far (from ${ST.from}), the biggest one when the same kind comes within ${ST.gap} minutes, at most ${ST.max} a day per ticker (${ST.maxAll} in All, the biggest). Each ticker is measured against its own usual size, so a small ticker can show as many bursts as SPX. Up to 15 minutes after a burst the outcome is "so far" and can still change.`)),
     h("div", { class: "sub" }, "Context only. This shows what price did next to big flow; it does not show the flow caused it, and our tests so far have not found that flow leads price reliably. Not a signal, no trade instructions."));
 }

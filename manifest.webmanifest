@@ -1,0 +1,23 @@
+{
+  "name": "Cupinator",
+  "short_name": "Cupinator",
+  "description": "Cupinator dashboard: read-only flow and levels.",
+  "id": "./",
+  "start_url": "./flow.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0c14",
+  "theme_color": "#0b0c14",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Flow Read", "url": "./flow.html", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Flow Story", "url": "./story.html", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Past Flow", "url": "./past.html", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Live", "url": "./index.html", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
