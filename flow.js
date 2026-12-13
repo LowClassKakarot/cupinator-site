@@ -855,7 +855,7 @@ function pastBar(d) {
   const go = j => { if (j >= 0 && j < F.days.length) loadPast(F.days[j].day); };
   const days = h("div", { class: "zrow" }, h("button", { class: "btn", disabled: i >= F.days.length - 1 ? "" : null, onclick: () => go(i + 1), "aria-label": "Older day" }, "◀"), sel,
     h("button", { class: "btn", disabled: i <= 0 ? "" : null, onclick: () => go(i - 1), "aria-label": "Newer day" }, "▶"));
-  if (!d || !d.tickers) return [days];
+  if (!d || !d.tickers || matchMedia("(min-width:901px)").matches) return [days];   // computers: replay sits in the pinned bar
   return [days, ...replayRow()];
 }
 function replayRow() {

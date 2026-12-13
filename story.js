@@ -115,7 +115,7 @@ function storyBar(d) {
   const sel = h("select", { "aria-label": "Day", class: "pick", onchange: e => storyLoad(e.target.value) },
     opts.map(([id, txt]) => h("option", { value: id, selected: id === (F.sday || "live") ? "" : null }, txt)));
   const out = [h("div", { class: "zrow" }, h("span", { class: "k" }, "Day"), sel)];
-  if (F.sday && F.sday !== "live" && d && d.tickers) out.push(...replayRow());
+  if (F.sday && F.sday !== "live" && d && d.tickers && !matchMedia("(min-width:901px)").matches) out.push(...replayRow());   // computers: in the pinned bar
   return out;
 }
 
@@ -179,7 +179,8 @@ function renderStory() {
     hasPrem("zero") && hasPrem("all") ? seg("Expirations", (wide() ? [["zero", "0DTE only"], ["all", "All expirations"]] : [["zero", "0DTE"], ["all", "All exp"]]), sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
     zoomButtons("Zoom the chart", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
     h("div", { class: "showing" }, `${F.ticker} candles · flow from ${F.src === "all" ? "every ticker" : srcName} · ${F.src === "own" ? SCOPE[sc] + " · " + v.source : "0DTE where collected, otherwise all expirations (the confluence tickers always all)"}`,
-      h("span", { class: "zhint" }, " · drag the chart any way to move it · scroll or pinch to zoom · double-click to reset"))));
+      h("span", { class: "zhint" }, " · drag the chart any way to move it · scroll or pinch to zoom · double-click to reset")),
+    F.sday && F.sday !== "live" && d.tickers ? pinnedReplay() : null));
   const done = evs.filter(e => e.done && e.how), cnt = w => done.filter(e => e.how === w).length;
   const summary = F.src !== "own" ? (!evs.length ? `No unusually big bursts in ${F.src === "all" ? "any ticker's" : srcName + "'s"} flow so far.` :
     `${evs.length} big burst${evs.length > 1 ? "s" : ""} from ${F.src === "all" ? "every ticker" : srcName}, drawn on ${F.ticker}.` + (done.length ? ` 15 minutes after, ${F.ticker} moved with the flow ${cnt("with")} time${cnt("with") === 1 ? "" : "s"}, against it ${cnt("against")}, barely moved ${cnt("flat")}.` : ""))
@@ -187,7 +188,10 @@ function renderStory() {
     : !evs.length ? "No unusually big bursts of call or put buying or selling so far." :
     `${evs.length} big burst${evs.length > 1 ? "s" : ""} so far.` + (done.length ? ` 15 minutes after: price moved with the flow ${cnt("with")} time${cnt("with") === 1 ? "" : "s"}, against it ${cnt("against")}, barely moved ${cnt("flat")}.` : "");
   const lv = tk.levels || { list: [] };
-  app.append(h("section", { class: "panel", "aria-label": "Flow story chart" },
+  const vp = v.price || [], spot = [...vp].reverse().find(x => x !== null && x !== undefined);
+  const mtx = gexMatrix(tk, spot), pOn = hasPrem(sc);
+  const badge = (txt, val, c) => h("span", { class: "pbadge", style: `--c:${c}` }, h("b", {}, txt), h("span", { class: "mono" }, short(val, true)));
+  app.append(h("section", { class: "panel work", "aria-label": "Flow story chart" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} · ${d.day}`),
       h("div", { class: "row", style: "align-items:center;gap:10px" },
         seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
@@ -198,12 +202,27 @@ function renderStory() {
       h("span", {}, h("i", { class: "sw", style: `background:${C_PUTS}` }), "Puts"),
       wide() ? h("span", { class: "sub" }, `above the chart: leaning up for stocks (calls bought, puts sold) · below: leaning down (puts bought, calls sold) · dashed box = sold${inv.length ? " · " + inv.join(" and ") + " are flipped (calls bought there lean down for stocks)" : ""}`)
         : h("span", { class: "sub" }, "numbered dots = bursts, listed below")),
-    h("div", { class: "fbox story", id: "c-story" }), chartKey(tk, lv)));
+    h("div", { class: "wgrid" + (mtx ? " hasmx" : "") },
+      h("div", { class: "wmain" },
+        h("div", { class: "fbox story", id: "c-story" }),
+        pOn ? h("div", { class: "subpane" },
+          h("div", { class: "subhead" }, h("span", { class: "k" }, `Net premium · ${F.ticker}`),
+            h("span", { class: "legend" },
+              h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Calls"),
+              h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Puts"),
+              h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price")),
+            h("span", { class: "pbadges" }, badge("Calls", last(v.calls), C_CALLS), badge("Puts", last(v.puts), C_PUTS))),
+          h("div", { class: "fbox", id: "c-sprem" })) : null),
+      mtx),
+    chartKey(tk, lv)));
   const narrowNow = ($("#c-story").clientWidth || 900) < 520;
   chart($("#c-story"), { t: v.t, label: `${F.ticker} candles with the big flow bursts marked`, height: narrowNow ? 400 : 400 + 2 * 124, plain: true, fmt: pfmt,
     levels: (lv.list || []).filter(l => l.kind === "wall" || l.kind === "today"), walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }],
     candles: true, ohlc: tk.ohlc || {}, closes: v.price, gex: tk.gex, dp: tk.dp, empty: "No price saved for this day yet.",
     bandTop: narrowNow ? 0 : 124, bandBot: narrowNow ? 0 : 124, after: storyLayer(evs, F.ticker) });
+  if (pOn) chart($("#c-sprem"), { t: v.t, label: "Net call and net put premium (calls solid, puts dashed, price grey on its own scale, volume per minute as bars)", money: true, height: 190, hPhone: 170,
+    bars: v.vol.map((x, i) => Math.max(0, x - (i ? v.vol[i - 1] : 0))), price: v.price,
+    series: [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] });
   if (evs.length) app.append(h("section", { class: "panel", "aria-label": "Every burst" },
     h("div", { class: "head" }, h("h2", {}, "Every burst"), h("span", { class: "sub" }, "the same as the callouts, as a list")),
     !wide() ? h("ol", { class: "blist" }, evs.map(e => h("li", { class: e.lean > 0 ? "up" : "down" },
