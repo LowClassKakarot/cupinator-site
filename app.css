@@ -508,3 +508,22 @@ nav.tabbar{display:none}
   .treplay .btn[disabled]{opacity:.35}
   .treplay .zhint{white-space:nowrap}
 }
+
+/* Confluence chips in each chart header (left of the candle-size picker) */
+.hrow{align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.cstrip{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.cchip{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);
+  font:600 11.5px var(--mono);color:var(--muted);cursor:default;white-space:nowrap}
+.cchip i{font-style:normal;font-size:10px}
+.cchip.up{color:var(--teal);border-color:rgba(130,184,255,.35)}
+.cchip.down{color:var(--coral);border-color:rgba(255,107,125,.38)}
+.cchip.mixed{color:var(--faint)}
+.cchip.main{background:rgba(157,123,255,.1);border-color:rgba(157,123,255,.45)}
+.cchip b{font-weight:600;color:var(--text,#e8e8f0)}
+.csep{font:10px var(--mono);color:var(--faint);padding:0 3px;letter-spacing:.04em}
+@media (max-width:640px){.hrow{justify-content:flex-start;width:100%}.cchip{padding:3px 6px;font-size:10.5px}.cstrip{gap:3px}}
+.cchip{flex-direction:column;align-items:center;gap:1px;padding:3px 8px 2px;line-height:1.15}
+.cchip .ct{display:inline-flex;align-items:center;gap:4px}
+.cpg{display:flex;gap:5px;font:500 9px var(--mono);color:var(--faint);letter-spacing:.02em}
+.cpg .up{color:var(--teal)}.cpg .down{color:var(--coral)}
+@media (max-width:640px){.cchip{padding:3px 6px 2px}.cpg{font-size:8.5px;gap:4px}}

@@ -837,16 +837,15 @@ function confluenceBox(d, G) {
   const sum = me.stock ? `${mainT} leans ${me.stock > 0 ? "up" : "down"}: ${agree} of ${conf.length} confluence tickers lean the same way, ${against} the other way.`
     : `${mainT} has no clear lean right now (${me.mixed ? "premium and Greeks disagree" : "flat"}).`;
   const word = x => x > 0 ? "up" : x < 0 ? "down" : "none";
-  const card = (n, x, main) => h("div", { class: "ccard" + (main ? " main" : "") + (x.mixed ? " mixed" : x.stock > 0 ? " up" : x.stock < 0 ? " down" : "") },
-    h("div", { class: "cc-h" }, h("b", {}, n), x.flip < 0 ? h("span", { class: "cc-f" }, "flipped") : main ? h("span", { class: "cc-f" }, "main") : null),
-    h("div", { class: "cc-v" }, x.mixed ? "mixed" : leanWord(x.stock)),
-    h("div", { class: "cc-s mono" }, `Prem ${x.p === null ? "n/a" : word(x.p)} · Greeks ${x.g === null ? "n/a" : word(x.g)}`),
-    h("div", { class: "cc-s mono" }, `as of ${x.as || "–"}`));
-  return h("section", { class: "panel", "aria-label": "Confluence" },
-    h("div", { class: "head" }, h("h2", {}, "Confluence"), h("span", { class: "sub" }, "all expirations for the confluence tickers")),
-    h("p", { class: "fread-what", style: "margin:8px 0 12px" }, sum),
-    h("div", { class: "ccards" }, [card(mainT, me, true), ...conf.map(([n, x]) => card(n, x, false))]),
-    h("div", { class: "fread-note" }, "Each card: the lean for stocks (big), from that ticker's own premium and Greeks reads over the last 10 minutes, when both agree; VIX and UUP usually move against stocks, so theirs is flipped. Whether these lead SPX, SPY and QQQ has not been measured yet."));
+  const pg = (k, v) => h("span", { class: v > 0 ? "up" : v < 0 ? "down" : "" }, `${k}${v === null ? "·" : v > 0 ? "▲" : v < 0 ? "▼" : "–"}`);
+  const chip = (n, x, main) => h("span", { class: "cchip" + (main ? " main" : "") + (x.mixed ? " mixed" : x.stock > 0 ? " up" : x.stock < 0 ? " down" : ""),
+      title: `${n}${x.flip < 0 ? " (flipped: usually moves against stocks)" : ""} · lean for stocks: ${x.mixed ? "mixed" : word(x.stock)} · premium ${x.p === null ? "n/a" : word(x.p)}, Greeks ${x.g === null ? "n/a" : word(x.g)} · as of ${x.as || "–"}` },
+    h("span", { class: "ct" }, h("b", {}, n), h("i", {}, x.mixed ? "≈" : x.stock > 0 ? "▲" : x.stock < 0 ? "▼" : "–")),
+    h("span", { class: "cpg" }, pg("P", x.p), pg("G", x.g)));
+  // A neat row of chips that sits in each chart's header, left of the candle-size picker; hover a chip for its details.
+  return h("div", { class: "cstrip", role: "group", "aria-label": "Confluence: " + sum, title: sum + " Each chip is that ticker's lean for stocks from its own premium and Greeks reads (last 10 minutes), when both agree; VIX and UUP are flipped. Not tested as a signal." },
+    chip(mainT, me, true), h("span", { class: "csep" }, me.stock ? `${agree}/${conf.length}` : "vs"),
+    ...conf.map(([n, x]) => chip(n, x, false)));
 }
 
 function render() {
@@ -877,24 +876,22 @@ function render() {
     h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`,
       h("span", { class: "zhint" }, " · drag a chart or the bar to move · scroll or pinch to zoom · double-click to reset")),
     F.past ? pinnedReplay() : null));
-  const cbox = confluenceBox(d, G);
-  if (wide()) app.append(cbox);
+  const conf = () => confluenceBox(d, G);              // a fresh copy for each chart header
   const lv = tk.levels || { list: [], near: {} };
   app.append(h("section", { class: "panel", "aria-label": "Price and levels" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`),
-      h("div", { class: "row", style: "align-items:center;gap:10px" }, h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
+      h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
         seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
     ...layerBar(tk),
     h("div", { class: "fbox", id: "c-price" }),
     chartKey(tk, lv),
     levelBox(lv)));
-  if (!wide()) app.append(cbox);                       // phones: the chart first
   const hasPrem = v.calls.some(x => x !== null);
   const calls = last(v.calls), puts = last(v.puts), net = hasPrem ? calls + puts : null;
   const perMin = v.vol.map((x, i) => Math.max(0, x - (i ? v.vol[i - 1] : 0)));
   const share = sc === "zero" && other && last(other.vol) ? `${Math.round(100 * last(v.vol) / last(other.vol))}% of all volume is 0DTE` : "";
   app.append(h("section", { class: "panel", "aria-label": "Premium" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} premium · ${SCOPE[sc]}`), h("span", { class: "sub" }, share)),
+    h("div", { class: "head" }, h("h2", {}, `${F.ticker} premium · ${SCOPE[sc]}`), h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, share))),
     h("div", { class: "fstats" }, stat("Net calls", short(calls, true)), stat("Net puts", short(puts, true)), stat("Net", short(net, true)),
       stat("Volume", last(v.vol) === null ? "n/a" : last(v.vol).toLocaleString("en-US")),
       stat("Side unknown", last(v.unk) === null ? "n/a" : Math.round(100 * last(v.unk)) + "%")),
@@ -906,7 +903,7 @@ function render() {
     h("div", { class: "fbox", id: "c-prem" }),
     readBox("Premium read", (v.reads || {}).premium)));
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[sc]}`)),
+    h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[sc]}`), h("div", { class: "row hrow" }, conf())),
     h("div", { class: "fstats" }, stat("Delta, by direction", short(last(v.delta)) + " shares"), stat("Vega, bought − sold", short(last(v.vega))),
       stat("Vega traded", short(last(v.vtraded), "plain"))),
     h("div", { class: "k", style: "margin-top:10px" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" }),
