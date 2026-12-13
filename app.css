@@ -390,3 +390,9 @@ body:not(.ready) .wrap>*:nth-child(4){animation-delay:.12s}body:not(.ready) .wra
 .stx.st1{fill:var(--ink);font-weight:600;font-size:11px}
 .stx.st-with{fill:#7fe0bd}.stx.st-against{fill:#ff97a5}.stx.st-flat{fill:var(--faint)}
 .stx.snum{font-weight:700;font-size:9.5px;fill:#0b0c14}
+
+/* GEX bars on the price chart */
+.gexrow{align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 2px}
+.gexlbl{fill:var(--muted);font-size:10px}
+.dplbl{fill:#c9b8ff;font-size:10px}
+.dplbl,.gexlbl{paint-order:stroke;stroke:#0b0c14;stroke-width:3px;stroke-linejoin:round}

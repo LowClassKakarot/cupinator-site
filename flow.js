@@ -1,7 +1,7 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
 const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
-  past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto" };   // past: the Past Flow tab; cut: replay time
+  past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, src: store("cup.story.src") || "own", days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto", gex: store("cup.flow.gex") || "zero", gexb: store("cup.flow.gexb") || "oi", dp: store("cup.flow.dp") || "both", dpmin: store("cup.flow.dpmin") || "5000000" };   // past: the Past Flow tab; cut: replay time
 const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
 const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#1b1d29";
 // Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
@@ -267,6 +267,8 @@ function draw(id) {
       tags.push({ y: Math.min(T + ph, Math.max(T, lastY)), at: Math.min(T + ph, Math.max(T, lastY)), rank: 0, c: st.c, pill: true, dash: w.scope === "all", text });
     }
   }
+  const gx = o.gex ? gexBars(o.gex, g, svg, x, y, L, pw, T, ph, lo, hi, narrow) : null;
+  const dpv = o.dp ? dpLevels(o.dp, g, y, L, pw, lo, hi, narrow) : null;
   if (cs) {                                          // the candles, then the last price across the chart
     const slot = pw * bk / (b - a), bw = Math.max(1, Math.min(14, slot * 0.72));
     for (const c of cs) {
@@ -283,6 +285,7 @@ function draw(id) {
       }
     }
   }
+  const dpk = o.dp ? dpPrints(o.dp, g, x, y, a, b, lo, hi) : null;
   for (const se of cs ? [] : o.series) {
     let d = ""; for (const i of vis) { const v = se.vals[i]; if (v !== null && v !== undefined) d += (d ? "L" : "M") + x(minOf(o.t[i])).toFixed(1) + " " + y(v).toFixed(1); }
     if (d) g.append(s("path", { d, fill: "none", stroke: se.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-dasharray": se.dash ? "6 4" : null }));
@@ -315,7 +318,9 @@ function draw(id) {
         h("span", { class: "dim" }, `${k.t}${k.bk > 1 ? ` · ${k.bk}m` : ""}`),
         ...[["O", k.o], ["H", k.h], ["L", k.l], ["C", k.c]].map(([n, v]) => h("span", {}, h("b", {}, n), h("em", { style: `color:${col}` }, num(v, 2)))),
         h("em", { style: `color:${col}` }, `${ch >= 0 ? "+" : "−"}${num(Math.abs(ch), 2)}`),
-        wl.length ? h("span", { class: "dim fwalls" }, wl.join(" · ")) : null));
+        wl.length ? h("span", { class: "dim fwalls" }, wl.join(" · ")) : null,
+        gx && F.hover && F.hover.id === id && F.hover.py !== undefined ? gexAt(gx, hi - (F.hover.py - T) / ph * (hi - lo)) : null,
+        dpk ? dpIn(dpk, k) : null));
     }
   }
   if (F.hover && !cs) {
@@ -340,6 +345,93 @@ function draw(id) {
     }
   }
   host.replaceChildren(...kids);
+}
+
+// GEX bars: gamma exposure by strike (Unusual Whales, every 5 minutes) as bars from the right edge of the price chart,
+// calls (blue) then puts (red) stacked, so the big strikes stand out next to the candles. The three biggest in view are
+// brighter and labelled ("nodes"). Replay: the snapshot as it stood at the replay time. Facts, not targets.
+const GEXC = { oi: [1, 2], vol: [3, 4] };
+const gmoney = v => { const a = Math.abs(v); return "$" + (a >= 1e9 ? (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? Math.round(a / 1e6) + "M" : a >= 1e3 ? Math.round(a / 1e3) + "K" : Math.round(a)); };
+function gexSnap(gex) {
+  const sn = (gex || {})[F.gex] || {}, cutT = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut);
+  const k = Object.keys(sn).filter(t => t <= cutT).sort().pop();
+  return k ? { at: k, ...sn[k] } : null;
+}
+function gexBars(gex, g, svg, x, y, L, pw, T, ph, lo, hi, narrow) {
+  if (F.gex === "off") return null;
+  const sn = gexSnap(gex); if (!sn || !sn.s || !sn.s.length) return null;
+  const [ci, pi] = GEXC[F.gexb] || GEXC.oi;
+  const rows = sn.s.map(r => ({ k: r[0], c: Math.abs(r[ci] || 0), p: Math.abs(r[pi] || 0) })).filter(r => r.c + r.p > 0);
+  if (!rows.length) return null;
+  const ks = rows.map(r => r.k).sort((a, b) => a - b), steps = ks.slice(1).map((k, i) => k - ks[i]).filter(d => d > 0);
+  const step = steps.length ? Math.min(...steps) : 1, mx = Math.max(...rows.map(r => r.c + r.p));
+  const len = pw * (narrow ? 0.3 : 0.22), bh = Math.max(1.5, Math.min(12, Math.abs(y(0) - y(step)) * 0.78)), x0 = L + pw;
+  const vis = rows.filter(r => r.k >= lo && r.k <= hi);
+  const top = [...vis].sort((a, b) => (b.c + b.p) - (a.c + a.p)).slice(0, 3);
+  const gg = s("g", { class: "gexbars" });
+  for (const r of vis) {
+    const yy = y(r.k), lc = len * r.c / mx, lp = len * r.p / mx, big = top.includes(r), op = big ? 0.75 : 0.32;
+    if (lc > 0.3) gg.append(s("rect", { x: x0 - lc, y: yy - bh / 2, width: lc, height: bh, fill: C_CALLS, opacity: op, rx: Math.min(2, bh / 3) }));
+    if (lp > 0.3) gg.append(s("rect", { x: x0 - lc - lp, y: yy - bh / 2, width: lp, height: bh, fill: C_PUTS, opacity: op, rx: Math.min(2, bh / 3) }));
+    if (big && !narrow) gg.append(s("text", { x: x0 - lc - lp - 6, y: yy + 3.5, "text-anchor": "end", class: "fax gexlbl" },
+      `${num(r.k, r.k % 1 ? 1 : 0)} · ${gmoney(r.c + r.p)}`));
+  }
+  g.append(gg);
+  return { rows, at: sn.at, step };
+}
+function gexAt(gx, price) {                            // the crosshair's strike: its call and put gamma
+  const r = gx.rows.reduce((b, r) => Math.abs(r.k - price) < Math.abs(b.k - price) ? r : b, gx.rows[0]);
+  if (Math.abs(r.k - price) > gx.step) return null;
+  return h("span", { class: "dim" }, `GEX ${num(r.k, r.k % 1 ? 1 : 0)}: calls ${gmoney(r.c)} · puts ${gmoney(r.p)} (${gx.at})`);
+}
+
+// Dark pool (Unusual Whales, SPY and QQQ; SPX shows SPY's moved onto the SPX scale): big prints as purple dots sized by
+// dollars, and shares by price so far as bars from the left edge. Only prints up to the replay time are used.
+const C_DP = "#b69cff";
+const dpCut = () => F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut);
+function dpLevels(dp, g, y, L, pw, lo, hi, narrow) {
+  if (!["both", "levels"].includes(F.dp) || !dp.vol || !dp.vol.length) return null;
+  const cut = dpCut(), by = new Map();
+  for (const [t, b, n] of dp.vol) if (t <= cut) by.set(b, (by.get(b) || 0) + n);
+  if (!by.size) return null;
+  const mx = Math.max(...by.values()), len = pw * (narrow ? 0.22 : 0.16), bh = Math.max(1.5, Math.min(12, Math.abs(y(0) - y(dp.step)) * 0.78));
+  const vis = [...by].filter(([b]) => b >= lo && b <= hi), top = [...vis].sort((p, q) => q[1] - p[1]).slice(0, 3).map(r => r[0]);
+  const gg = s("g", { class: "dplevels" });
+  for (const [b, n] of vis) {
+    const w = len * n / mx, big = top.includes(b);
+    gg.append(s("rect", { x: L, y: y(b) - bh / 2, width: Math.max(0.5, w), height: bh, fill: C_DP, opacity: big ? 0.6 : 0.22, rx: Math.min(2, bh / 3) }));
+    if (big && !narrow) gg.append(s("text", { x: L + w + 6, y: y(b) + 3.5, class: "fax dplbl" }, `DP ${num(b, b % 1 ? 1 : 0)} · ${short(n, "plain")} sh`));
+  }
+  g.append(gg);
+  return by;
+}
+function dpPrints(dp, g, x, y, a, b, lo, hi) {
+  if (!["both", "prints"].includes(F.dp) || !dp.big) return null;
+  const cut = dpCut(), mn = +F.dpmin || 5e6;
+  const list = dp.big.filter(p => p[0].slice(0, 5) <= cut && p[3] >= mn);
+  if (!list.length) return [];
+  const mxd = Math.max(...list.map(p => p[3])), gg = s("g", { class: "dpprints" });
+  for (const p of list) {
+    const m = minOf(p[0].slice(0, 5)) + Number(p[0].slice(6, 8)) / 60;
+    if (m < a - 1 || m > b + 1 || p[1] < lo || p[1] > hi) continue;
+    const r = 3 + 6 * Math.sqrt(p[3] / mxd);
+    gg.append(s("circle", { cx: x(m), cy: y(p[1]), r, fill: C_DP, "fill-opacity": 0.28, stroke: C_DP, "stroke-width": 1.2 },
+      s("title", {}, `${p[0]} ET · ${p[2].toLocaleString("en-US")} ${dp.src} at ${num(p[4], 2)}${dp.src !== F.ticker ? ` (≈ ${num(p[1], 2)} ${F.ticker})` : ""} · ${gmoney(p[3])}`)));
+  }
+  g.append(gg);
+  return list;
+}
+function dpIn(list, k) {                               // the hovered candle's dark pool prints
+  const end = tOf(Math.min(SPAN, k.m0 + k.bk)), got = list.filter(p => p[0] >= k.t && p[0].slice(0, 5) < end);
+  if (!got.length) return null;
+  return h("span", { style: `color:${C_DP}` }, `DP ${got.length} print${got.length > 1 ? "s" : ""} ${gmoney(got.reduce((t, p) => t + p[3], 0))}`);
+}
+function dpControls(tk) {
+  if (!tk.dp) return null;
+  return h("div", { class: "row gexrow" }, h("span", { class: "k" }, "Dark pool"),
+    seg("Dark pool", [["off", "Off"], ["prints", "Prints"], ["levels", "Levels"], ["both", "Both"]], F.dp, id => { F.dp = id; store("cup.flow.dp", id); render(); }),
+    ["both", "prints"].includes(F.dp) ? seg("Smallest print shown", [["2000000", "$2M+"], ["5000000", "$5M+"], ["10000000", "$10M+"], ["25000000", "$25M+"]], String(F.dpmin), id => { F.dpmin = id; store("cup.flow.dpmin", id); render(); }) : null,
+    F.dp === "off" ? null : h("span", { class: "sub" }, `${tk.dp.src} trades off the exchanges of $100K or more${tk.dp.src !== F.ticker ? `, moved onto the ${F.ticker} scale` : ""} · dots = single prints (size = dollars) · left bars = shares by price so far`));
 }
 
 // Right-hand labels: walls as small tags (dashed outline = all expirations), other levels as plain text. They are
@@ -419,6 +511,15 @@ function ageBanner(d) {
   return null;
 }
 
+function gexControls(tk) {                             // GEX bars: which expirations, and open interest or volume
+  const has = Object.values(tk.gex || {}).some(sn => Object.keys(sn).length);
+  if (!has) return null;
+  const sn = F.gex === "off" ? null : gexSnap(tk.gex);
+  return h("div", { class: "row gexrow" }, h("span", { class: "k" }, "GEX bars"),
+    seg("GEX bars", [["off", "Off"], ["zero", "0DTE"], ["all", "All exp"]], F.gex, id => { F.gex = id; store("cup.flow.gex", id); render(); }),
+    F.gex === "off" ? null : seg("GEX from", [["oi", "Open interest"], ["vol", "Volume"]], F.gexb, id => { F.gexb = id; store("cup.flow.gexb", id); render(); }),
+    F.gex === "off" ? null : h("span", { class: "sub" }, sn ? `as of ${sn.at} ET · blue calls, red puts · brighter = 3 biggest in view` : "no GEX saved for this one"));
+}
 function seg(label, options, current, pick) {
   return h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([id, text]) =>
     h("button", { "aria-pressed": String(id === current), onclick: () => pick(id) }, text)));
@@ -574,6 +675,7 @@ function render() {
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`),
       h("div", { class: "row", style: "align-items:center;gap:10px" }, h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
         seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
+    gexControls(tk), dpControls(tk),
     h("div", { class: "legend", style: "margin:6px 0 4px" },
       h("span", {}, h("i", { class: "lg candle", style: `--c:${C_UP}` }), h("i", { class: "lg candle", style: `--c:${C_DOWN}` }),
         Object.keys(tk.ohlc || {}).length ? "Candles" : "Candles (built from 1-minute closes: no bars saved for this day)"),
@@ -610,7 +712,7 @@ function render() {
     h("div", { class: "k", style: "margin-top:10px" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }),
     readBox("Greeks read", (v.reads || {}).greeks)));
   chart($("#c-price"), { t: v.t, label: "Price candles with today's, yesterday's, round and your levels", height: 340, plain: true, fmt: pfmt,
-    levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], candles: true, ohlc: tk.ohlc || {}, closes: v.price,
+    levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], candles: true, ohlc: tk.ohlc || {}, closes: v.price, gex: tk.gex, dp: tk.dp,
     empty: "No price saved for this day yet." });
   chart($("#c-prem"), { t: v.t, label: "Net call and net put premium", money: true, height: 300, bars: perMin, price: v.price,
     series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],

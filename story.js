@@ -11,12 +11,14 @@
 //             later data except for which nearby burst is the biggest.
 //   spacing = the same kind (e.g. calls bought) at least 15 minutes apart: the biggest one wins
 //   at most 12 a day, the biggest; outcome = price 15 minutes after the burst's last minute
-const ST = { win: 5, ratio: 4, minPrior: 10, from: "09:45", gap: 15, max: 12, after: 15 };
+const ST = { win: 5, ratio: 4, minPrior: 10, from: "09:45", gap: 15, max: 12, maxAll: 20, after: 15 };
 const KIND = { calls: { name: "Calls", c: () => C_CALLS }, puts: { name: "Puts", c: () => C_PUTS } };
 
 function median(a) { const s = [...a].sort((p, q) => p - q), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
 
-function storyEvents(v) {
+// v: the flow ticker's columns; price: the chart ticker's price at the same minutes; flip -1 for VIX / UUP, whose
+// calls bought lean against stocks.
+function storyEvents(v, price = v.price, flip = 1) {
   const n = v.t.length, cand = [];
   for (const kind of ["calls", "puts"]) {
     const run = v[kind] || [], own = run.map((x, i) => x === null || x === undefined ? null : x - (i && run[i - 1] !== null && run[i - 1] !== undefined ? run[i - 1] : 0));
@@ -28,7 +30,7 @@ function storyEvents(v) {
       const base = median(prior); if (!(base > 0)) continue;
       const r = Math.abs(sum[i]) / base;
       if (r < ST.ratio) continue;
-      cand.push({ i, kind, side: sum[i] > 0 ? "bought" : "sold", amt: sum[i], r, lean: (kind === "calls" ? 1 : -1) * Math.sign(sum[i]) });
+      cand.push({ i, kind, side: sum[i] > 0 ? "bought" : "sold", amt: sum[i], r, lean: flip * (kind === "calls" ? 1 : -1) * Math.sign(sum[i]) });
     }
   }
   cand.sort((p, q) => q.r - p.r);
@@ -39,11 +41,11 @@ function storyEvents(v) {
     keep.push(c);
   }
   keep.sort((p, q) => p.i - q.i);
-  const lastI = (() => { for (let i = n - 1; i >= 0; i--) if (v.price[i] !== null && v.price[i] !== undefined) return i; return -1; })();
+  const lastI = (() => { for (let i = n - 1; i >= 0; i--) if (price[i] !== null && price[i] !== undefined) return i; return -1; })();
   return keep.map((e, k) => {
-    const t = v.t[e.i], m = minOf(t), p0 = v.price[e.i];
-    let j = -1; for (let q = e.i; q < n && minOf(v.t[q]) <= m + ST.after; q++) if (v.price[q] !== null && v.price[q] !== undefined) j = q;
-    const done = lastI >= 0 && minOf(v.t[lastI]) >= m + ST.after, p1 = j >= 0 ? v.price[j] : null;
+    const t = v.t[e.i], m = minOf(t), p0 = price[e.i];
+    let j = -1; for (let q = e.i; q < n && minOf(v.t[q]) <= m + ST.after; q++) if (price[q] !== null && price[q] !== undefined) j = q;
+    const done = lastI >= 0 && minOf(v.t[lastI]) >= m + ST.after, p1 = j >= 0 ? price[j] : null;
     const move = p0 === null || p0 === undefined || p1 === null ? null : p1 - p0, flat = p0 ? p0 * 0.0002 : 0;   // within 0.02%: flat
     const how = move === null ? null : Math.abs(move) <= flat ? "flat" : Math.sign(move) === e.lean ? "with" : "against";
     return { ...e, n: k + 1, t, m, from: v.t[Math.max(0, e.i - ST.win + 1)], p0, move, how, done, mins: j >= 0 ? minOf(v.t[j]) - m : 0 };
@@ -53,9 +55,9 @@ function storyEvents(v) {
 const signed = (x, d = 2) => (x >= 0 ? "+" : "−") + num(Math.abs(x), d);
 const howWord = { with: "moved with the flow", against: "moved against the flow", flat: "barely moved" };
 function evLines(e, tk) {
-  const k = KIND[e.kind];
+  const k = KIND[e.kind], who = e.src && e.src !== tk ? e.src + " " : "";
   const after = e.move === null ? "price n/a" : e.done ? `${tk} next 15 min: ${signed(e.move)}` : `${tk} so far (${e.mins} min): ${signed(e.move)}`;
-  return [`${e.t} · ${k.name} ${e.side}`, `${short(e.amt, true)} in 5 min · ${num(e.r, 1)}× usual size`, after];
+  return [`${e.t} · ${who}${k.name} ${e.side}`, `${short(e.amt, true)} in 5 min · ${num(e.r, 1)}× usual`, after];
 }
 
 // Callout boxes in the bands above (flow leaning up: calls bought, puts sold) and below (leaning down) the candles, each
@@ -150,16 +152,39 @@ function renderStory() {
   const hasPrem = sc => tk[sc] && tk[sc].t && (tk[sc].calls || []).some(x => x !== null);
   const sc = F.scope === "zero" && hasPrem("zero") ? "zero" : hasPrem("all") ? "all" : "zero", v = tk[sc];
   const warn = pastDay ? null : ageBanner(d); if (warn) app.append(warn);
-  const evs = v && hasPrem(sc) ? storyEvents(v) : [];
+  // Flow from: the chart ticker's own flow, one other ticker's (its bursts drawn on these candles), or all of them.
+  const inv = (d.groups || {}).inverse || [];
+  const srcOf = n => {                                    // that ticker's columns: 0DTE where chosen and collected
+    const t2 = d.tickers[n], ok = k => t2[k] && t2[k].t && (t2[k].calls || []).some(x => x !== null);
+    const k = F.scope === "zero" && ok("zero") ? "zero" : ok("all") ? "all" : null;
+    return k ? { v: t2[k], sc: k } : null;
+  };
+  const pm = new Map(v.t.map((t, i) => [t, v.price[i]]));
+  const evOf = n => {
+    if (n === F.ticker) return hasPrem(sc) ? storyEvents(v).map(e => ({ ...e, src: n, flip: 1 })) : [];
+    const o = srcOf(n); if (!o) return [];
+    const f = inv.includes(n) ? -1 : 1;
+    return storyEvents(o.v, o.v.t.map(t => pm.has(t) ? pm.get(t) : null), f).map(e => ({ ...e, src: n, flip: f, ssc: o.sc }));
+  };
+  const others = Object.keys(d.tickers).filter(n => n !== F.ticker && srcOf(n));
+  if (F.src !== "own" && F.src !== "all" && !others.includes(F.src)) F.src = "own";
+  const srcName = F.src === "own" ? F.ticker : F.src;
+  let evs = F.src === "all" ? [F.ticker, ...others].flatMap(evOf).sort((p, q) => q.r - p.r).slice(0, ST.maxAll).sort((p, q) => p.m - q.m || p.r - q.r)
+    : evOf(srcName);
+  evs = evs.map((e, k) => ({ ...e, n: k + 1 }));
   app.append(h("section", { class: "panel toolbar stick", "aria-label": "What to show" },
-    seg("Ticker", names.map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); }),
+    h("div", { class: "grp" }, h("span", { class: "k" }, "Chart"), seg("Ticker", names.map(n => [n, n]), F.ticker, id => { F.ticker = id; store("cup.flow.t", id); render(); })),
+    others.length ? h("div", { class: "grp" }, h("span", { class: "k" }, "Flow from"),
+      seg("Flow from", [["own", F.ticker], ...others.map(n => [n, n]), ["all", "All"]], F.src, id => { F.src = id; store("cup.story.src", id); render(); })) : null,
     hasPrem("zero") && hasPrem("all") ? seg("Expirations", [["zero", "0DTE only"], ["all", "All expirations"]], sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
     zoomButtons("Zoom the chart", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
     rangeBar(v.t, v.price),
-    h("div", { class: "showing" }, `${F.ticker} · flow from ${SCOPE[sc]} · ${v.source}`,
+    h("div", { class: "showing" }, `${F.ticker} candles · flow from ${F.src === "all" ? "every ticker" : srcName} · ${F.src === "own" ? SCOPE[sc] + " · " + v.source : "0DTE where collected, otherwise all expirations (the confluence tickers always all)"}`,
       h("span", { class: "zhint" }, " · drag to move through the day · pinch or Ctrl + scroll to zoom · double-tap to reset"))));
   const done = evs.filter(e => e.done && e.how), cnt = w => done.filter(e => e.how === w).length;
-  const summary = !hasPrem(sc) ? "No call and put premium for this day (the 0DTE trade tape was not collected), so there is nothing to mark."
+  const summary = F.src !== "own" ? (!evs.length ? `No unusually big bursts in ${F.src === "all" ? "any ticker's" : srcName + "'s"} flow so far.` :
+    `${evs.length} big burst${evs.length > 1 ? "s" : ""} from ${F.src === "all" ? "every ticker" : srcName}, drawn on ${F.ticker}.` + (done.length ? ` 15 minutes after, ${F.ticker} moved with the flow ${cnt("with")} time${cnt("with") === 1 ? "" : "s"}, against it ${cnt("against")}, barely moved ${cnt("flat")}.` : ""))
+    : !hasPrem(sc) ? "No call and put premium for this day (the 0DTE trade tape was not collected), so there is nothing to mark."
     : !evs.length ? "No unusually big bursts of call or put buying or selling so far." :
     `${evs.length} big burst${evs.length > 1 ? "s" : ""} so far.` + (done.length ? ` 15 minutes after: price moved with the flow ${cnt("with")} time${cnt("with") === 1 ? "" : "s"}, against it ${cnt("against")}, barely moved ${cnt("flat")}.` : "");
   const lv = tk.levels || { list: [] };
@@ -168,24 +193,33 @@ function renderStory() {
       h("div", { class: "row", style: "align-items:center;gap:10px" },
         seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
     h("p", { class: "fread-what", style: "margin:6px 0 4px" }, summary),
+    gexControls(tk), dpControls(tk),
     h("div", { class: "legend", style: "margin:4px 0 2px" },
       h("span", {}, h("i", { class: "sw", style: `background:${C_CALLS}` }), "Calls"),
       h("span", {}, h("i", { class: "sw", style: `background:${C_PUTS}` }), "Puts"),
-      h("span", { class: "sub" }, "above the chart: leaning up (calls bought, puts sold) · below: leaning down (puts bought, calls sold) · dashed box = sold")),
+      h("span", { class: "sub" }, `above the chart: leaning up for stocks (calls bought, puts sold) · below: leaning down (puts bought, calls sold) · dashed box = sold${inv.length ? " · " + inv.join(" and ") + " are flipped (calls bought there lean down for stocks)" : ""}`)),
     h("div", { class: "fbox story", id: "c-story" })));
   const narrowNow = ($("#c-story").clientWidth || 900) < 520;
   chart($("#c-story"), { t: v.t, label: `${F.ticker} candles with the big flow bursts marked`, height: narrowNow ? 400 : 400 + 2 * 124, plain: true, fmt: pfmt,
     levels: (lv.list || []).filter(l => l.kind === "wall" || l.kind === "today"), walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }],
-    candles: true, ohlc: tk.ohlc || {}, closes: v.price, empty: "No price saved for this day yet.",
+    candles: true, ohlc: tk.ohlc || {}, closes: v.price, gex: tk.gex, dp: tk.dp, empty: "No price saved for this day yet.",
     bandTop: narrowNow ? 0 : 124, bandBot: narrowNow ? 0 : 124, after: storyLayer(evs, F.ticker) });
   if (evs.length) app.append(h("section", { class: "panel", "aria-label": "Every burst" },
     h("div", { class: "head" }, h("h2", {}, "Every burst"), h("span", { class: "sub" }, "the same as the callouts, as a list")),
     h("div", { class: "scroll" }, h("table", { class: "ftable mono" },
-      h("thead", {}, h("tr", {}, ["#", "Time", "What", "Net in 5 min", "vs usual", `${F.ticker} then`, "15 min after", ""].map(x => h("th", {}, x)))),
-      h("tbody", {}, evs.map(e => h("tr", {}, [String(e.n), `${e.from}–${e.t}`, `${KIND[e.kind].name} ${e.side}`, short(e.amt, true), `${num(e.r, 1)}×`,
+      h("thead", {}, h("tr", {}, ["#", "Time", "Flow", "What", "Net in 5 min", "vs usual", `${F.ticker} then`, "15 min after", ""].map(x => h("th", {}, x)))),
+      h("tbody", {}, evs.map(e => h("tr", {}, [String(e.n), `${e.from}–${e.t}`, e.src + (e.flip < 0 ? " (flipped)" : ""), `${KIND[e.kind].name} ${e.side}`, short(e.amt, true), `${num(e.r, 1)}×`,
         e.p0 === null || e.p0 === undefined ? "n/a" : num(e.p0, 2), e.move === null ? "n/a" : signed(e.move) + (e.done ? "" : ` (${e.mins} min so far)`),
         e.done && e.how ? howWord[e.how] : ""].map(x => h("td", {}, x)))))))));
+  if (F.src === "all" && evs.length) {                     // each ticker side by side: how often the chart ticker followed
+    const by = [F.ticker, ...others].map(n => { const x = evs.filter(e => e.src === n && e.done && e.how); return [n, x.length, ...["with", "against", "flat"].map(w => x.filter(e => e.how === w).length)]; }).filter(r => r[1]);
+    if (by.length) app.append(h("section", { class: "panel", "aria-label": "By ticker" },
+      h("div", { class: "head" }, h("h2", {}, "By ticker"), h("span", { class: "sub" }, `what ${F.ticker} did in the 15 minutes after each ticker's bursts shown above`)),
+      h("div", { class: "scroll" }, h("table", { class: "ftable mono" },
+        h("thead", {}, h("tr", {}, ["Flow", "Bursts done", "With", "Against", "Barely moved"].map(x => h("th", {}, x)))),
+        h("tbody", {}, by.map(r => h("tr", {}, r.map(x => h("td", {}, String(x))))))))));
+  }
   updRange();
-  app.append(h("div", { class: "sub fread-note" }, `How a burst is picked: one side's net premium over 5 minutes at least ${ST.ratio}× that day's usual 5-minute size so far (from ${ST.from}), the biggest one when the same kind comes within ${ST.gap} minutes, at most ${ST.max} a day. Up to 15 minutes after a burst the outcome is "so far" and can still change.`),
+  app.append(h("div", { class: "sub fread-note" }, `How a burst is picked: one side's net premium over 5 minutes at least ${ST.ratio}× that day's usual 5-minute size so far (from ${ST.from}), the biggest one when the same kind comes within ${ST.gap} minutes, at most ${ST.max} a day per ticker (${ST.maxAll} in All, the biggest). Each ticker is measured against its own usual size, so a small ticker can show as many bursts as SPX. Up to 15 minutes after a burst the outcome is "so far" and can still change.`),
     h("div", { class: "sub" }, "Context only. This shows what price did next to big flow; it does not show the flow caused it, and our tests so far have not found that flow leads price reliably. Not a signal, no trade instructions."));
 }
