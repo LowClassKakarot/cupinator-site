@@ -129,6 +129,18 @@ function topbar(active, metaKids) {
   document.querySelectorAll("nav.tabbar").forEach(e => e.remove());
   document.body.append(h("nav", { class: "tabbar", "aria-label": "Dashboard pages (phone)" },
     pages.map(([href, label]) => h("a", { href, "aria-current": label === active ? "page" : null }, icon(TAB_ICON[label] || ""), h("span", {}, TAB_SHORT[label] || label)))));
+  // Computers: a thin status bar along the bottom with the time in New York and whether the market is open.
+  document.querySelectorAll("footer.status").forEach(e => e.remove());
+  const clock = h("span", { class: "mono" }), mk = h("span", { class: "mk" });
+  const tick = () => {
+    const now = new Date(), et = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" })), m = et.getHours() * 60 + et.getMinutes();
+    const open = et.getDay() > 0 && et.getDay() < 6 && m >= 570 && m < 960;
+    clock.textContent = "ET " + now.toLocaleTimeString("en-US", { timeZone: "America/New_York" });
+    mk.textContent = open ? "MARKET OPEN" : "MARKET CLOSED"; mk.className = "mk" + (open ? " on" : "");
+  };
+  tick(); clearInterval(window.__clk); window.__clk = setInterval(tick, 1000);
+  document.body.append(h("footer", { class: "status", "aria-label": "Status" }, h("i", { class: "sdot" }), clock,
+    h("span", { class: "sep" }), h("span", {}, "Read-only · context, not signals"), h("span", { style: "flex:1" }), mk));
   return h("header", { class: "top" },
     h("div", { class: "brand" }, h("h1", {}, "Cupinator"), nav),
     h("div", { class: "meta", id: "meta" }, [...(metaKids || []), h("button", { class: "pill", style: "background:none;cursor:pointer", title: "Forget the passphrase on this device", onclick: lockSite }, "LOCK")]));
@@ -168,7 +180,7 @@ function gestures(el, cb) {
       try { el.setPointerCapture(e.pointerId); } catch (x) { }
       if (cb.onLeave) cb.onLeave();
     }
-    if (moved) { if (cb.onPan) cb.onPan(p[0] - prev[0], p[1] - prev[1]); }
+    if (moved) { if (cb.onPan) cb.onPan(p[0] - prev[0], p[1] - prev[1], { type: e.pointerType, start }); }
     else if (cb.onHover) cb.onHover(p);
   });
   const up = e => {

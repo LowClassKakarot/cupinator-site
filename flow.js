@@ -1,10 +1,10 @@
 // Flow Read page: per-minute options flow for SPY, SPX and QQQ. Context only; nothing here is a trade instruction.
 "use strict";
-const F = { data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
+const F = { ym: {}, data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
   past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, src: store("cup.story.src") || "own", days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto", gex: store("cup.flow.gex") || "zero", gexb: store("cup.flow.gexb2") || "auto", dp: store("cup.flow.dp2") || "levels", dpmin: store("cup.flow.dpmin") || "10000000",
-  gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", opts: false };   // past: the Past Flow tab; cut: replay time
+  gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", ntop: +store("cup.flow.ntop") || 3, opts: false };   // past: the Past Flow tab; cut: replay time
 const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
-const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#1b1d29";
+const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#161616";
 // Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
 const LV = { today: { c: "#9da1b8", dash: null, w: 1, tag: "Today" }, yesterday: { c: "#9da1b8", dash: "6 4", w: 1, tag: "Yesterday" },
   round: { c: "#50536a", dash: "2 4", w: 1, tag: "Round" }, yours: { c: "#f0b46a", dash: null, w: 1.5, tag: "Yours" } };
@@ -71,14 +71,26 @@ function chart(host, o) {
     canZoom: dir => dir < 0 || F.view[1] - F.view[0] < SPAN - 0.5 || !!ZT,   // fully zoomed out: the page scrolls on
     onWheel: (f, at) => wheelZoom(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
     onDown: () => { stopAnim(); F.vel = 0; lastT = performance.now(); },
-    onPan: dx => {
+    onPan: (dx, dy, info) => {
+      const c = CH[host.id], cx = c.ctx;
+      // Price charts with a mouse: up/down moves the price scale, and dragging on the price numbers or the tags at the
+      // sides stretches or squeezes it (like a trading terminal). Double-click goes back to automatic.
+      if (o.candles && info && info.type === "mouse" && cx && dy) {
+        const onAxis = info.start[0] < cx.L || info.start[0] > cx.L + cx.pw;
+        const yk = host.id + "|" + F.ticker, ym = F.ym[yk] || { lo: cx.lo, hi: cx.hi }, r = ym.hi - ym.lo;
+        if (onAxis) { const f = Math.exp(dy * 0.006), mid = (ym.lo + ym.hi) / 2; F.ym[yk] = { lo: mid - r * f / 2, hi: mid + r * f / 2 }; drawAll(); return; }
+        const d = dy * r / (cx.ph || 1); F.ym[yk] = { lo: ym.lo + d, hi: ym.hi + d };
+        if (!dx) { drawAll(); return; }
+      }
       const now = performance.now(), dt = Math.max(1, now - lastT); lastT = now;
       F.vel = 0.75 * (dx / dt) + 0.25 * (F.vel || 0);                    // px per ms, smoothed, for the glide after
       panBy(dx, CH[host.id].pw); },
     onEnd: () => { if (performance.now() - lastT < 80 && Math.abs(F.vel || 0) > 0.15) glide(CH[host.id].pw); },
     onZoom: (f, at) => zoomAt(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
     onHover: p => hoverAt(host.id, p[0], p[1]), onTap: p => hoverAt(host.id, p[0], p[1]),
-    onLeave: () => { F.hover = null; hoverAll(); }, onReset: () => animateView([0, SPAN]) });
+    onLeave: () => { F.hover = null; hoverAll(); }, onReset: () => { F.ym = {}; animateView([0, SPAN]); } });
+  if (o.candles) host.addEventListener("pointermove", e => { const cx = CH[host.id].ctx; if (!cx || e.buttons) return;
+    const px = e.clientX - host.getBoundingClientRect().left; host.style.cursor = px < cx.L || px > cx.L + cx.pw ? "ns-resize" : ""; });
 }
 function panBy(dx, pw, now) { const [a, b] = F.view; const sh = -dx * (b - a) / (pw || 1); F.view = [a + sh, b + sh]; clampView(); if (now) drawNow(); else drawAll(); }
 function zoomAt(f, frac) {
@@ -129,7 +141,7 @@ function glide(pw) {
   };
   F.anim = requestAnimationFrame(step);
 }
-function resetView() { F.hover = null; animateView([0, SPAN]); }
+function resetView() { F.hover = null; F.ym = {}; animateView([0, SPAN]); }
 function hoverAt(id, px, py) {
   const c = CH[id]; if (!c || !c.pw) return;
   const [a, b] = F.view;
@@ -258,6 +270,7 @@ function draw(id) {
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (!o.plain && (full || (lo <= 0 && hi >= 0) || Math.min(Math.abs(lo), Math.abs(hi)) < (hi - lo) * 0.5)) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
   const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1; lo -= pad; hi += pad;
+  const ymh = F.ym[id + "|" + F.ticker]; if (ymh) ({ lo, hi } = ymh);            // the price scale was moved or stretched by hand
   const x = m => L + pw * (m - a) / (b - a), y = v => T + ph * (hi - v) / (hi - lo);
   const clip = "clip-" + id;
   const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" },
@@ -356,6 +369,11 @@ function draw(id) {
   svg.append(g);
   if (tags.length) placeTags(svg, tags, L + pw + GW, T, T + ph, narrow);
   const kids = [svg];
+  if (ymh) {                                         // the price scale was moved by hand: a button back to automatic
+    const btn = h("button", { class: "yauto", title: "Fit the price scale to the candles again", onclick: e => { e.stopPropagation(); delete F.ym[id + "|" + F.ticker]; drawAll(); } }, "Auto scale");
+    btn.addEventListener("pointerdown", e => e.stopPropagation());
+    btn.style.left = (L + pw - 92) + "px"; btn.style.top = (T + 6) + "px"; kids.push(btn);
+  }
   if (o.after) o.after({ svg, kids, x, y, L, pw, T, ph, W, H, a, b, narrow, cs, bk });
   const hov = s("g", { class: "hov" }), box = h("div", { style: "display:contents" });
   svg.append(hov); kids.push(box);
@@ -446,6 +464,41 @@ function gexSnap(gex) {
   const k = Object.keys(sn).filter(t => t <= cutT).sort().pop();
   return k ? { at: k, ...sn[k] } : null;
 }
+// GEX by strike as a table beside the chart (desktop) or under it (phones): put, call and net at each strike near the
+// price, the price row in the middle, the king node and the walls marked. The same snapshot as the GEX bars.
+function gexMatrix(tk, price) {
+  const gex = tk.gex; if (!gex || F.gex === "off" && F.gmap === "off") return null;
+  const keep = F.gex; if (F.gex === "off") F.gex = gscope();
+  const sn = gexSnap(gex); F.gex = keep;
+  if (!sn || !sn.s || !sn.s.length || !price) return null;
+  const rows = grows(sn.s, GB(gex)).filter(r => r.c + r.p > 0).sort((p, q) => q.k - p.k);
+  if (!rows.length) return null;
+  const near = rows.filter(r => Math.abs(r.k - price) / price <= 0.009);
+  const list = near.length >= 8 ? near : [...rows].sort((p, q) => Math.abs(p.k - price) - Math.abs(q.k - price)).slice(0, 24).sort((p, q) => q.k - p.k);
+  const mx = Math.max(...list.map(r => Math.max(r.c, r.p, Math.abs(r.c - r.p)))) || 1;
+  const king = (heaviest(gex)[0] || {}).k, walls = ((tk.levels || {}).walls || []).map(w => [w.side, w.v.filter(x => x !== null).pop()]);
+  const wallOf = k => (walls.find(([, v]) => v === k) || [])[0];
+  const cell = (v, c) => h("td", { class: "mono" }, h("span", {}, v ? (v < 0 ? "−" : "") + gmoney(v) : "–"),
+    h("i", { class: "mbar", style: `width:${Math.round(100 * Math.abs(v) / mx)}%;background:${c}` }));
+  const body = [];
+  let spotDone = false;
+  for (const r of list) {
+    if (!spotDone && r.k < price) { spotDone = true; body.push(h("tr", { class: "spot" }, h("td", { colspan: 4 }, h("span", { class: "mono" }, `${F.ticker} ${num(price, 2)}`)))); }
+    const w = wallOf(r.k), net = r.c - r.p;
+    body.push(h("tr", { class: (r.k === king ? "king " : "") + (w ? w + "w" : "") },
+      h("td", { class: "mono sk" }, (r.k === king ? "★ " : "") + num(r.k, r.k % 1 ? 1 : 0)),
+      cell(-r.p, C_PUTS), cell(r.c, C_CALLS), cell(net, net >= 0 ? C_CALLS : C_PUTS)));
+  }
+  if (!spotDone) body.push(h("tr", { class: "spot" }, h("td", { colspan: 4 }, h("span", { class: "mono" }, `${F.ticker} ${num(price, 2)}`))));
+  const box = h("aside", { class: "matrix", "aria-label": "GEX by strike" },
+    h("div", { class: "mhead" }, h("b", {}, "GEX by strike"), h("span", { class: "k" }, `${gname(gex)} · ${sn.at} ET`)),
+    h("div", { class: "mscroll" }, h("table", { class: "mtable" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Strike"), h("th", {}, "Put"), h("th", {}, "Call"), h("th", {}, "Net"))),
+      h("tbody", {}, body))));
+  requestAnimationFrame(() => { const sp = box.querySelector("tr.spot"), sc = box.querySelector(".mscroll");
+    if (sp && sc) sc.scrollTop = Math.max(0, sp.offsetTop - sc.clientHeight / 2); });
+  return box;
+}
 // A side column: bars by price (one per strike or price step), the biggest two with their value. x0: the edge next to
 // the candles; len: room for the longest bar (negative = grows to the left).
 function column(svg, cls, rows, y, x0, len, T, ph, lo, hi, step, label, capY, fmtv) {
@@ -485,15 +538,15 @@ function gexBars(gex, svg, y, x0, len, T, ph, lo, hi, narrow, capY) {
 // size; besides it only the next biggest strikes at least NODE_MIN of the king's size are shown, NODE_TOP in all. So
 // a king of $1M with strikes of $750K, $500K and many of $200K shows the king, $750K and $500K only.
 // Facts about where the gamma sits, not targets. Only snapshots up to the replay time; worked out once per setting.
-const NODE_TOP = 3, NODE_MIN = 0.25;
+const NODE_MIN = 0.25, NODE_TOP = () => Math.min(6, Math.max(3, F.ntop || 3));   // how many: the owner picks 3-6
 const gscope = () => F.gex === "off" ? F.gexs || "zero" : F.gex;
 const nets = (s, b) => grows(s, b).map(r => ({ k: r.k, v: r.c - r.p })).filter(r => r.v);
 function topNodes(s, b) {                               // [{k, v}] king first, then up to two more of 25%+ its size
   const all = nets(s, b).sort((p, q) => Math.abs(q.v) - Math.abs(p.v));
-  return all.length ? all.slice(0, NODE_TOP).filter(r => Math.abs(r.v) >= NODE_MIN * Math.abs(all[0].v)) : [];
+  return all.length ? all.slice(0, NODE_TOP()).filter(r => Math.abs(r.v) >= (NODE_TOP() > 3 ? 0.1 : NODE_MIN) * Math.abs(all[0].v)) : [];
 }
 function gexCells(gex) {
-  const b = GB(gex), sc = tapeOn(gex) ? "tape" : gscope(), cut = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut), key = `${sc}|${b}|${cut}`;
+  const b = GB(gex), sc = tapeOn(gex) ? "tape" : gscope(), cut = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut), key = `${sc}|${b}|${cut}|${NODE_TOP()}`;
   gex._cells = gex._cells || {};
   if (gex._cells[key]) return gex._cells[key];
   const sn = gsnaps(gex), ks = Object.keys(sn).filter(k => k <= cut).sort();
@@ -516,14 +569,14 @@ function gexCells(gex) {
 }
 function gexMap(gex, g, x, y, a, b, lo, hi) {
   const { dots, step } = gexCells(gex); if (!dots.length) return;
-  const gap = Math.abs(x(a + 5) - x(a)), every = gap >= 7 ? 1 : Math.ceil(7 / Math.max(gap, 0.1));   // thin out when zoomed out
-  const rowH = Math.abs(y(0) - y(step)), rMax = Math.max(1.6, Math.min(4.4, rowH * 0.45, gap * every * 0.45));
+  const gap = Math.abs(x(a + 5) - x(a)), every = gap >= 11 ? 1 : Math.ceil(11 / Math.max(gap, 0.1));   // columns 11px+ apart, so dots never run into a solid bead line
+  const rowH = Math.abs(y(0) - y(step)), rMax = Math.max(1.4, Math.min(3.4, rowH * 0.36, gap * every * 0.3));
   const gg = s("g", { class: "gexmap" });
   for (const d of dots) {
     if (d.i % every || d.m < a || d.m > b || d.k < lo || d.k > hi) continue;
     const cx = x(d.m), cy = y(d.k), r = Math.max(1, rMax * (0.45 + 0.55 * d.q));
-    gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: r.toFixed(2), fill: d.col, "fill-opacity": (0.4 + 0.6 * d.q).toFixed(2) }));
-    if (d.king && r > 1.6) gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: (r * 0.42).toFixed(2), fill: "#ffffff", "fill-opacity": 0.8 }));
+    gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: r.toFixed(2), fill: d.col, "fill-opacity": (0.28 + 0.5 * d.q).toFixed(2) }));
+    if (d.king && r > 1.6) gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: (r * 0.4).toFixed(2), fill: "#ffffff", "fill-opacity": 0.55 }));
   }
   g.append(gg);
 }
@@ -594,9 +647,9 @@ function placeTags(svg, tags, x0, top, bot, narrow) {
     svg.append(s("path", { d: `M${x0} ${t.at.toFixed(1)}L${x0 + 4} ${t.at.toFixed(1)}L${tx - 1} ${t.y.toFixed(1)}`, fill: "none", stroke: t.c, "stroke-width": 1, opacity: 0.7 }));
     if (t.pill) {
       const wd = Math.min(t.text.length * (narrow ? 6 : 6.1) + 12, narrow ? 64 : 120);
-      svg.append(s("rect", { x: tx, y: t.y - 7.5, width: wd, height: 15, rx: t.solid ? 4 : 7.5, fill: t.c, "fill-opacity": t.solid ? 1 : 0.16,
+      svg.append(s("rect", { x: tx, y: t.y - 7.5, width: wd, height: 15, rx: t.solid ? 2 : 3, fill: t.c, "fill-opacity": t.solid ? 1 : 0.16,
         stroke: t.c, "stroke-opacity": 0.6, "stroke-dasharray": t.dash ? "3 2" : null }),
-        s("text", { x: tx + 6, y: t.y + 3.6, class: "ftag", fill: t.solid ? "#0b0c14" : t.c }, t.text));
+        s("text", { x: tx + 6, y: t.y + 3.6, class: "ftag", fill: t.solid ? "#000" : t.c }, t.text));
     } else svg.append(s("text", { x: tx + 1, y: t.y + 3.6, class: "fax flv" }, t.text));
   }
 }
@@ -681,6 +734,7 @@ function layerBar(tk) {
     hasG ? h("span", { class: "k" }, "GEX") : null,
     hasG ? seg("GEX expirations", [["zero", "0DTE"], ["all", "All exp"]], gexScope, id => { F.gexs = id; store("cup.flow.gexs", id); set("gex", id, "cup.flow.gex"); }) : null,
     hasG ? seg("GEX from", [["auto", "Volume (auto)"], ["oi", "Open interest"], ["vol", "Volume (5 min)"], ...(hasTape(tk.gex) ? [["tape", "Volume (1 min)"], ["dir", "Directional"]] : [])], F.gexb, id => set("gexb", id, "cup.flow.gexb2")) : null,
+    hasG ? seg("GEX nodes shown", [["3", "Top 3"], ["4", "Top 4"], ["5", "Top 5"], ["6", "Top 6"]], String(NODE_TOP()), id => { F.ntop = +id; store("cup.flow.ntop", id); render(); }) : null,
     hasD ? h("span", { class: "k" }, "Prints") : null,
     hasD ? seg("Smallest print shown", [["2000000", "$2M+"], ["5000000", "$5M+"], ["10000000", "$10M+"], ["25000000", "$25M+"]], String(F.dpmin), id => set("dpmin", id, "cup.flow.dpmin")) : null) : null;
   const hv = F.gmap !== "off" && hasG ? heaviest(tk.gex) : [];      // the nodes now, like Slayer's "Heaviest" line
@@ -702,7 +756,7 @@ function chartKey(tk, lv) {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.yours.c}` }), "Your levels"),
       (lv.walls || []).length ? h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), h("i", { class: "lg lg-line", style: `--c:${C_PUTS}` }), "Call / put wall (solid 0DTE, dashed all expirations)") : null),
     h("ul", { class: "keylist" },
-      F.gmap !== "off" && heaviest(tk.gex || {}).length ? h("li", {}, `GEX nodes (dots): from ${gname(tk.gex)}${GB(tk.gex) === "tape" ? " (worked out here every minute from today's 0DTE trades)" : ""}. Every 5 minutes the net gamma per strike (calls minus puts; blue +, red -); the KING node (white centre, ★ tag on the right) is the biggest, and only up to ${NODE_TOP - 1} more strikes are shown, each at least ${Math.round(NODE_MIN * 100)}% of the king's size. "Heaviest" above the chart lists them now. Whether price turns at them is being tested (backtest_gex_nodes.py, backtest_gex_volume_nodes.py).`) : null,
+      F.gmap !== "off" && heaviest(tk.gex || {}).length ? h("li", {}, `GEX nodes (dots): from ${gname(tk.gex)}${GB(tk.gex) === "tape" ? " (worked out here every minute from today's 0DTE trades)" : ""}. Every 5 minutes the net gamma per strike (calls minus puts; blue +, red -); the KING node (white centre, ★ tag on the right) is the biggest, and only up to ${NODE_TOP() - 1} more strikes are shown, each at least ${NODE_TOP() > 3 ? 10 : Math.round(NODE_MIN * 100)}% of the king's size. "Heaviest" above the chart lists them now. Whether price turns at them is being tested (backtest_gex_nodes.py, backtest_gex_volume_nodes.py).`) : null,
       sn ? h("li", {}, `GEX column (right): gamma exposure at each strike as of ${sn.at} ET. ${tapeOn(tk.gex) ? (GB(tk.gex) === "dir"
         ? "Directional, worked out here every minute from today's 0DTE trades: the dealers' side, signed (a customer buy = the dealer sold, short gamma). Blue = dealers long gamma at that strike, red = short. This assumes dealers take the other side of every trade."
         : "Volume, worked out here every minute from today's 0DTE trades (contracts traded so far x gamma), calls blue and puts red.")
@@ -878,41 +932,49 @@ function render() {
     F.past ? pinnedReplay() : null));
   const conf = () => confluenceBox(d, G);              // a fresh copy for each chart header
   const lv = tk.levels || { list: [], near: {} };
-  app.append(h("section", { class: "panel", "aria-label": "Price and levels" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`),
-      h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
-        seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
-    ...layerBar(tk),
-    h("div", { class: "fbox", id: "c-price" }),
-    chartKey(tk, lv),
-    levelBox(lv)));
   const hasPrem = v.calls.some(x => x !== null);
   const calls = last(v.calls), puts = last(v.puts), net = hasPrem ? calls + puts : null;
   const perMin = v.vol.map((x, i) => Math.max(0, x - (i ? v.vol[i - 1] : 0)));
   const share = sc === "zero" && other && last(other.vol) ? `${Math.round(100 * last(v.vol) / last(other.vol))}% of all volume is 0DTE` : "";
+  const badge = (txt, val, c) => h("span", { class: "pbadge", style: `--c:${c}` }, h("b", {}, txt), h("span", { class: "mono" }, short(val, true)));
+  const mtx = gexMatrix(tk, last(v.price.filter(x => x !== null && x !== undefined)));
+  app.append(h("section", { class: "panel work", "aria-label": "Price and levels" },
+    h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`),
+      h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
+        seg("Candle size", [["auto", "Auto"], ["1", "1m"], ["5", "5m"], ["15", "15m"]], F.tf, id => { F.tf = id; store("cup.flow.tf", id); render(); }))),
+    ...layerBar(tk),
+    h("div", { class: "wgrid" + (mtx ? " hasmx" : "") },
+      h("div", { class: "wmain" },
+        h("div", { class: "fbox", id: "c-price" }),
+        h("div", { class: "subpane" },
+          h("div", { class: "subhead" }, h("span", { class: "k" }, "Net premium"),
+            h("span", { class: "legend" },
+              h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Calls"),
+              h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Puts"),
+              h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price")),
+            hasPrem ? h("span", { class: "pbadges" }, badge("Calls", calls, C_CALLS), badge("Puts", puts, C_PUTS)) : null),
+          h("div", { class: "fbox", id: "c-prem" }))),
+      mtx),
+    chartKey(tk, lv),
+    levelBox(lv)));
   app.append(h("section", { class: "panel", "aria-label": "Premium" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} premium · ${SCOPE[sc]}`), h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, share))),
     h("div", { class: "fstats" }, stat("Net calls", short(calls, true)), stat("Net puts", short(puts, true)), stat("Net", short(net, true)),
       stat("Volume", last(v.vol) === null ? "n/a" : last(v.vol).toLocaleString("en-US")),
       stat("Side unknown", last(v.unk) === null ? "n/a" : Math.round(100 * last(v.unk)) + "%")),
-    h("div", { class: "legend", style: "margin:6px 0 4px" },
-      h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Net calls"),
-      h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Net puts (dashed)"),
-      h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price (own scale, right)"),
-      h("span", {}, h("i", { class: "sw", style: "background:#303348" }), "Volume per minute")),
-    h("div", { class: "fbox", id: "c-prem" }),
     readBox("Premium read", (v.reads || {}).premium)));
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[sc]}`), h("div", { class: "row hrow" }, conf())),
     h("div", { class: "fstats" }, stat("Delta, by direction", short(last(v.delta)) + " shares"), stat("Vega, bought − sold", short(last(v.vega))),
       stat("Vega traded", short(last(v.vtraded), "plain"))),
-    h("div", { class: "k", style: "margin-top:10px" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" }),
-    h("div", { class: "k", style: "margin-top:10px" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }),
+    h("div", { class: "ggrid" },
+      h("div", { class: "gcell" }, h("div", { class: "k" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" })),
+      h("div", { class: "gcell" }, h("div", { class: "k" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }))),
     readBox("Greeks read", (v.reads || {}).greeks)));
-  chart($("#c-price"), { t: v.t, label: "Price candles with today's, yesterday's, round and your levels", height: 340, hPhone: 380, plain: true, fmt: pfmt,
+  chart($("#c-price"), { t: v.t, label: "Price candles with today's, yesterday's, round and your levels", height: 470, hPhone: 400, plain: true, fmt: pfmt,
     levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], candles: true, ohlc: tk.ohlc || {}, closes: v.price, gex: tk.gex, dp: tk.dp,
     empty: "No price saved for this day yet." });
-  chart($("#c-prem"), { t: v.t, label: "Net call and net put premium", money: true, height: 300, bars: perMin, price: v.price,
+  chart($("#c-prem"), { t: v.t, label: "Net call and net put premium (calls solid, puts dashed, price grey on its own scale, volume per minute as bars)", money: true, height: 190, hPhone: 170, bars: perMin, price: v.price,
     series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],
     empty: F.past ? "The 0DTE premium lines were not collected for this day (Unusual Whales only serves the trade tape for the latest day). To rebuild them from ThetaData, run scripts\\flow_read.py --backfill --yes on the PC, then restart the publisher. The Greeks below are there."
       : "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
