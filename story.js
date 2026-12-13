@@ -139,7 +139,7 @@ function renderStory() {
   const pastDay = F.sday && F.sday !== "live";
   document.body.classList.toggle("past", !!pastDay);
   const d = (pastDay ? cutView(F.data) : F.data) || {}, app = $("#app");
-  for (const k in CH) delete CH[k];
+  resetCharts();
   app.replaceChildren(topbar("Flow Story", [h("span", {}, d.updated && !pastDay ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : d.day || "")]));
   app.append(h("section", { class: "panel pastbar", "aria-label": "Day" }, ...storyBar(d)));
   if (pastDay && d.tickers) app.append(quickReplay());

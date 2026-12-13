@@ -51,9 +51,19 @@ const clampView = () => {
 function tstep(span) { return [5, 10, 15, 30, 60, 120].find(st => span / st <= 7) || 120; }
 const hm = m => { const t = MIN0 + Math.round(m); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 
+// Only charts on screen are redrawn while dragging, zooming or hovering; one scrolled away catches up when it comes back.
+const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => {
+  for (const e of es) {
+    const c = CH[e.target.id]; if (!c || c.host !== e.target) continue;
+    c.vis = e.isIntersecting;
+    if (c.vis && c.stale) { c.stale = false; draw(e.target.id); }
+  }
+}, { rootMargin: "150px 0px" }) : null;
+function resetCharts() { if (IO) IO.disconnect(); for (const k in CH) delete CH[k]; }
 function chart(host, o) {
-  CH[host.id] = { host, o };
+  CH[host.id] = { host, o, vis: true };
   draw(host.id);
+  if (IO) IO.observe(host);
   let lastT = 0;
   gestures(host, {
     wheel: "ctrl",
@@ -65,9 +75,9 @@ function chart(host, o) {
     onEnd: () => { if (performance.now() - lastT < 80 && Math.abs(F.vel || 0) > 0.15) glide(CH[host.id].pw); },
     onZoom: (f, at) => zoomAt(f, at ? (at[0] - CH[host.id].L) / (CH[host.id].pw || 1) : 0.5),
     onHover: p => hoverAt(host.id, p[0], p[1]), onTap: p => hoverAt(host.id, p[0], p[1]),
-    onLeave: () => { F.hover = null; drawAll(); }, onReset: () => animateView([0, SPAN]) });
+    onLeave: () => { F.hover = null; hoverAll(); }, onReset: () => animateView([0, SPAN]) });
 }
-function panBy(dx, pw) { const [a, b] = F.view; const sh = -dx * (b - a) / (pw || 1); F.view = [a + sh, b + sh]; clampView(); drawAll(); }
+function panBy(dx, pw, now) { const [a, b] = F.view; const sh = -dx * (b - a) / (pw || 1); F.view = [a + sh, b + sh]; clampView(); if (now) drawNow(); else drawAll(); }
 function zoomAt(f, frac) {
   const [a, b] = F.view, fr = Math.min(1, Math.max(0, frac)), m = a + fr * (b - a), w = Math.min(SPAN, Math.max(10, (b - a) * f));
   F.view = [m - fr * w, m - fr * w + w]; clampView(); drawAll();
@@ -95,7 +105,7 @@ function glide(pw) {
   let v = F.vel, t = performance.now();
   const step = now => {
     const dt = Math.min(40, now - t); t = now;
-    const before = F.view[0]; panBy(v * dt, pw); drawNow(); v *= Math.pow(0.94, dt / 16);
+    const before = F.view[0]; panBy(v * dt, pw, true); v *= Math.pow(0.94, dt / 16);
     F.anim = Math.abs(v) > 0.02 && F.view[0] !== before ? requestAnimationFrame(step) : null;
   };
   F.anim = requestAnimationFrame(step);
@@ -104,11 +114,20 @@ function resetView() { F.hover = null; animateView([0, SPAN]); }
 function hoverAt(id, px, py) {
   const c = CH[id]; if (!c || !c.pw) return;
   const [a, b] = F.view;
-  F.hover = { id, m: a + (px - c.L) / c.pw * (b - a), py }; drawAll();
+  F.hover = { id, m: a + (px - c.L) / c.pw * (b - a), py }; hoverAll();
 }
+let rafHov = 0;                                      // the crosshair only: the charts themselves are not rebuilt
+function hoverAll() { if (!rafHov) rafHov = requestAnimationFrame(() => { rafHov = 0; for (const id in CH) if (CH[id].vis !== false) drawHover(id); }); }
 let rafAll = 0;                                      // many moves in one frame: draw once
 function drawAll() { if (!rafAll) rafAll = requestAnimationFrame(() => { rafAll = 0; drawNow(); }); }
-function drawNow() { for (const id in CH) if (document.body.contains(CH[id].host)) draw(id); updRange(); }
+function drawNow() {
+  for (const id in CH) {
+    const c = CH[id];
+    if (c.vis === false) { c.stale = true; continue; }
+    if (document.body.contains(c.host)) draw(id);
+  }
+  updRange();
+}
 
 // The overview bar: the whole day's price in small, with a window showing the part on screen. Drag the window to move,
 // drag its edges to zoom, tap anywhere on the bar to jump there.
@@ -169,6 +188,10 @@ function candleSize(a, b, pw) {
   return [1, 2, 3, 5, 10, 15, 30].find(k => k * per >= min) || 30;
 }
 function buckets(o, bk) {
+  const memo = o._bk || (o._bk = {});                 // the same day and size: worked out once
+  return memo[bk] || (memo[bk] = bucketsNow(o, bk));
+}
+function bucketsNow(o, bk) {
   const out = [], by = new Map();
   let prev = null;
   o.t.forEach((t, i) => {
@@ -185,7 +208,7 @@ function buckets(o, bk) {
 }
 function draw(id) {
   const { host, o } = CH[id];
-  const W = Math.max(280, host.clientWidth || 900), narrow = W < 520;
+  const W = CH[id].w || (CH[id].w = Math.max(280, host.clientWidth || 900)), narrow = W < 520;   // measured once, not every frame
   const H = narrow ? Math.round((o.height || 260) * 0.8) : (o.height || 260), L = narrow ? 58 : 62, R = o.levels ? (narrow ? 74 : 104) : o.price ? (narrow ? 48 : 58) : 10,
     T = o.bandTop ? 26 + o.bandTop : 10, B = 22 + (o.bandBot || 0);       // bands: room above / below the plot (Flow Story callouts)
   const VB = o.bars ? (narrow ? 26 : 34) : 0, ph = H - T - B - VB, pw = W - L - R;
@@ -201,7 +224,7 @@ function draw(id) {
     vals = vals.concat(o.levels.filter(l => l.p >= vlo - r * 0.35 && l.p <= vhi + r * 0.35 || l === ab || l === be).map(l => l.p));
   }
   const fmt = o.fmt || (v => short(v, o.money));
-  if (!o.series.length || !vals.length) { host.replaceChildren(h("div", { class: "empty" }, o.series.length ? "Nothing in this part of the day. Tap Reset." : o.empty || "No data for this view.")); return; }
+  if (!o.series.length || !vals.length) { CH[id].ctx = null; host.replaceChildren(h("div", { class: "empty" }, o.series.length ? "Nothing in this part of the day. Tap Reset." : o.empty || "No data for this view.")); return; }
   const full = b - a >= SPAN - 0.5;
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (!o.plain && (full || (lo <= 0 && hi >= 0) || Math.min(Math.abs(lo), Math.abs(hi)) < (hi - lo) * 0.5)) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
@@ -276,7 +299,7 @@ function draw(id) {
       g.append(s("line", { x1: cx, x2: cx, y1: y(c.h), y2: y(c.l), stroke: col, "stroke-width": 1 }),
         s("rect", { x: cx - bw / 2, y: yt, width: bw, height: Math.max(1, yb - yt), fill: col, rx: bw > 4 ? 1 : 0 }));
     }
-    const lc = cs.length ? buckets(o, bk).pop() : null;
+    const all = buckets(o, bk), lc = cs.length ? all[all.length - 1] : null;
     if (lc) {
       const ly = y(lc.c), col = lc.c >= lc.o ? C_UP : C_DOWN;
       if (ly >= T && ly <= T + ph) {
@@ -294,6 +317,19 @@ function draw(id) {
   if (tags.length) placeTags(svg, tags, L + pw, T, T + ph, narrow);
   const kids = [svg];
   if (o.after) o.after({ svg, kids, x, y, L, pw, T, ph, W, H, a, b, narrow, cs, bk });
+  const hov = s("g", { class: "hov" }), box = h("div", { style: "display:contents" });
+  svg.append(hov); kids.push(box);
+  CH[id].ctx = { hov, box, x, y, L, pw, T, ph, R, W, VB, lo, hi, cs, bk, vis, gx, dpk, fmt };
+  host.replaceChildren(...kids);
+  drawHover(id);
+}
+
+// The crosshair, the readout line and the tooltip: redrawn on every mouse move without rebuilding the chart under them.
+function drawHover(id) {
+  const c = CH[id]; if (!c || !c.ctx) return;
+  const { o } = c, { hov, box, x, y, L, pw, T, ph, R, W, VB, lo, hi, cs, bk, vis, gx, dpk, fmt } = c.ctx;
+  const svg = hov, kids = [];
+  hov.replaceChildren();
   if (cs) {
     const hv = F.hover ? cs.find(c => F.hover.m >= c.m0 && F.hover.m < c.m0 + c.bk) || null : null;
     const k = hv || cs[cs.length - 1];
@@ -344,7 +380,7 @@ function draw(id) {
       }
     }
   }
-  host.replaceChildren(...kids);
+  box.replaceChildren(...kids);
 }
 
 // GEX bars: gamma exposure by strike (Unusual Whales, every 5 minutes) as bars from the right edge of the price chart,
@@ -391,8 +427,12 @@ const C_DP = "#b69cff";
 const dpCut = () => F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut);
 function dpLevels(dp, g, y, L, pw, lo, hi, narrow) {
   if (!["both", "levels"].includes(F.dp) || !dp.vol || !dp.vol.length) return null;
-  const cut = dpCut(), by = new Map();
-  for (const [t, b, n] of dp.vol) if (t <= cut) by.set(b, (by.get(b) || 0) + n);
+  const cut = dpCut();
+  if (dp._cut !== cut) {                               // added up once per replay time, not every frame
+    const m = new Map(); for (const [t, b, n] of dp.vol) if (t <= cut) m.set(b, (m.get(b) || 0) + n);
+    dp._cut = cut; dp._by = m;
+  }
+  const by = dp._by;
   if (!by.size) return null;
   const mx = Math.max(...by.values()), len = pw * (narrow ? 0.22 : 0.16), bh = Math.max(1.5, Math.min(12, Math.abs(y(0) - y(dp.step)) * 0.78));
   const vis = [...by].filter(([b]) => b >= lo && b <= hi), top = [...vis].sort((p, q) => q[1] - p[1]).slice(0, 3).map(r => r[0]);
@@ -646,7 +686,7 @@ function render() {
   if (F.story) return renderStory();
   if (F.past) document.body.classList.add("past");
   const d = (F.past ? cutView(F.data) : F.data) || {}, app = $("#app");
-  for (const k in CH) delete CH[k];
+  resetCharts();
   app.replaceChildren(topbar(F.past ? "Past Flow" : "Flow Read", [h("span", {}, F.past ? (d.day ? `${d.day}` : "") : d.updated ? `Updated at ${hhmm(d.updated)} ET · ${d.day}` : "")]));
   if (F.past && F.days) app.append(h("section", { class: "panel pastbar", "aria-label": "Day and replay" }, ...pastBar(d)));
   if (F.past && d.tickers) app.append(quickReplay());
@@ -731,5 +771,5 @@ function render() {
   for (const n of tk.notes || []) app.append(h("div", { class: "sub" }, "Note: " + n));
   app.append(h("div", { class: "sub" }, "Context only. This page describes the flow; it is not a signal and gives no trade instructions."));
 }
-let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(drawAll, 150); });
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { for (const id in CH) CH[id].w = 0; drawAll(); }, 150); });
 load(); if (!F.past) F.timer = setInterval(load, 30000);     // live (and Flow Story on today): every 30 s
