@@ -451,7 +451,15 @@ const gmoney = v => { const a = Math.abs(v); return "$" + (a >= 1e9 ? (a / 1e9).
 // Where the GEX comes from (Options > GEX from): Unusual Whales' 5-minute open interest or volume snapshots, or our
 // own volume GEX from the 0DTE trade tape, every minute: plain volume, or directional (the dealers' side, signed).
 const hasTape = gex => Object.keys((gex || {}).tape || {}).length > 0;
-const GB = gex => F.gexb === "auto" ? (hasTape(gex) ? "tape" : "vol") : (F.gexb === "tape" || F.gexb === "dir") && !hasTape(gex) ? "vol" : F.gexb;
+// Auto uses the tape only when its newest snapshot has strikes and is not over 10 minutes behind Unusual Whales' (live:
+// a tape that is behind or empty would leave the chart with no nodes); otherwise Unusual Whales' 5-minute volume GEX.
+function tapeOK(gex) {
+  const t = (gex || {}).tape || {}, ks = Object.keys(t).sort(), last = ks[ks.length - 1];
+  if (!last || !((t[last] || {}).s || []).length) return false;
+  const uw = Object.keys((gex || {})[gscope()] || {}).sort().pop();
+  return !uw || minOf(last) >= minOf(uw) - 10;
+}
+const GB = gex => F.gexb === "auto" ? (tapeOK(gex) ? "tape" : "vol") : (F.gexb === "tape" || F.gexb === "dir") && !hasTape(gex) ? "vol" : F.gexb;
 const tapeOn = gex => GB(gex) === "tape" || GB(gex) === "dir";
 const gsnaps = gex => tapeOn(gex) ? gex.tape : (gex || {})[gscope()] || {};
 function grows(s, b) {                                 // a snapshot's rows as {k, c (blue), p (red)} sizes
