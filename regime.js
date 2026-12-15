@@ -86,7 +86,8 @@ function render() {
     h("div", { class: "grow" }, panel("Checklist", `${done} of ${total} done`, h("div", { style: "margin-top:8px" }, (d.checklist || []).map(c =>
       h("div", { style: "display:grid;grid-template-columns:22px 1fr;gap:6px;padding:6px 0;border-top:1px solid var(--line);font-size:13px" },
         h("span", { class: "mono", style: `color:${c.done ? "var(--teal)" : "var(--faint)"}` }, c.done ? "☑" : "☐"),
-        h("span", { style: c.done ? "color:var(--muted)" : "" }, c.item)))))),
+        h("span", { style: c.done ? "color:var(--muted)" : "" }, c.item,
+          c.detail ? h("span", { class: "sub", style: "display:block;margin-top:2px" }, c.detail) : null)))))),
     h("section", { class: "panel side", "aria-label": "Documents" }, h("h2", {}, "Documents"),
       h("div", { style: "display:flex;flex-direction:column;gap:10px;margin-top:10px" },
         h("a", { href: DOCS + "regime-engine-plan.pdf", target: "_blank", rel: "noopener" }, "Implementation plan (PDF)"),

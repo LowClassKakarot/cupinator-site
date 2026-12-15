@@ -2,7 +2,7 @@
   "schema_version": 1,
   "example": true,
   "note": "Example file. The regime engine will overwrite it once it runs. Public site: never put keys, account numbers or private data here.",
-  "updated": "2026-12-15T00:00:00Z",
+  "updated": "2026-12-15T11:15:00Z",
   "engine_version": "0.1.0",
   "phase": {
     "current": 0,
@@ -56,11 +56,13 @@
     },
     {
       "item": "Collectors + raw storage running for 1 full week without gaps",
-      "done": false
+      "done": false,
+      "detail": "Tradier collector running; first clean day 2026-12-15, needs 5 in a row"
     },
     {
       "item": "6–12 months of history backfilled",
-      "done": false
+      "done": true,
+      "detail": "250 trading days (2025-12-15 to 2026-12-11) from ThetaData: SPX/SPXW option trades with bid/ask, SPX and VIX family at 1 s; every day replays identically"
     },
     {
       "item": "All Phase 1 features built with hand-checked unit tests",
