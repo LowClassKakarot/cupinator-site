@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "example": true,
+  "note": "Example file. The regime engine will overwrite it once it runs. Public site: never put keys, account numbers or private data here.",
+  "updated": "2026-12-15T11:15:00Z",
+  "engine_version": "0.1.0",
+  "phase": {
+    "current": 0,
+    "name": "Data and infrastructure",
+    "state": "in_progress"
+  },
+  "phases": [
+    {
+      "n": 0,
+      "name": "Data and infrastructure",
+      "gate": "A full day replays from disk into identical 1-minute bars twice in a row",
+      "state": "in_progress"
+    },
+    {
+      "n": 1,
+      "name": "Feature engine",
+      "gate": "Every feature has a hand-calculated unit test; a replayed day matches live",
+      "state": "not_started"
+    },
+    {
+      "n": 2,
+      "name": "Regime model and signal rules",
+      "gate": "Regime rules and thresholds frozen on training data",
+      "state": "not_started"
+    },
+    {
+      "n": 3,
+      "name": "Backtesting and validation",
+      "gate": "Test set confirms validation; results table saved with code version",
+      "state": "not_started"
+    },
+    {
+      "n": 4,
+      "name": "Live run and dashboard",
+      "gate": "4+ weeks of shadow mode; live matches backtest",
+      "state": "not_started"
+    }
+  ],
+  "checklist": [
+    {
+      "item": "Confirm what Tradier, Alpaca and Unusual Whales already provide (VIX3M, VVIX, trade conditions, greeks, OI)",
+      "done": false
+    },
+    {
+      "item": "Confirm Databento CME plan includes ES order book depth",
+      "done": false
+    },
+    {
+      "item": "Set up the engine's own folder or repo in Claude Code, separate from Cupinator",
+      "done": true
+    },
+    {
+      "item": "Collectors + raw storage running for 1 full week without gaps",
+      "done": false,
+      "detail": "Tradier collector running; first clean day 2026-12-15, needs 5 in a row"
+    },
+    {
+      "item": "6–12 months of history backfilled",
+      "done": true,
+      "detail": "250 trading days (2025-12-15 to 2026-12-11) from ThetaData: SPX/SPXW option trades with bid/ask, SPX and VIX family at 1 s; every day replays identically"
+    },
+    {
+      "item": "All Phase 1 features built with hand-checked unit tests",
+      "done": false
+    },
+    {
+      "item": "Regime rules and thresholds frozen on training data",
+      "done": false
+    },
+    {
+      "item": "Walk-forward backtest done; results table saved with code version",
+      "done": false
+    },
+    {
+      "item": "Test set checked once; results confirm validation",
+      "done": false
+    },
+    {
+      "item": "Dashboard built; shadow run started",
+      "done": false
+    },
+    {
+      "item": "4-week shadow review done",
+      "done": false
+    }
+  ],
+  "live": {
+    "is_live": false,
+    "as_of": null,
+    "now": {
+      "regime": null,
+      "regime_since": null,
+      "confidence": null,
+      "U": null,
+      "D": null,
+      "C": null,
+      "E": null,
+      "spx": null,
+      "gex_sign": null,
+      "gamma_flip": null,
+      "distance_to_flip": null,
+      "suspect": false,
+      "stale_feeds": []
+    },
+    "history": [
+      {
+        "t": "HH:MM",
+        "spx": null,
+        "U": null,
+        "E": null,
+        "regime": null
+      }
+    ],
+    "drivers": {
+      "U": [
+        {
+          "feature": "aggression",
+          "z": null
+        },
+        {
+          "feature": "iso_share",
+          "z": null
+        },
+        {
+          "feature": "premium_velocity",
+          "z": null
+        },
+        {
+          "feature": "hawkes_n",
+          "z": null
+        }
+      ],
+      "E": [
+        {
+          "feature": "spot_vol_surprise",
+          "z": null
+        },
+        {
+          "feature": "term_structure_R",
+          "z": null
+        },
+        {
+          "feature": "fear_premium_VRP",
+          "z": null
+        }
+      ]
+    },
+    "events": [
+      {
+        "t": "HH:MM",
+        "type": "hidden_buildup | absorption | exhaustion | divergence | regime_change",
+        "detail": null,
+        "spx_move_5": null,
+        "spx_move_15": null,
+        "spx_move_30": null
+      }
+    ],
+    "scorecard": [
+      {
+        "event": "hidden_buildup",
+        "live_hit_rate": null,
+        "live_n": 0,
+        "backtest_hit_rate": null,
+        "backtest_low": null,
+        "drift": false
+      }
+    ],
+    "feeds": [
+      {
+        "name": "OPRA options",
+        "last_update": null,
+        "stale": null
+      },
+      {
+        "name": "Chain snapshot",
+        "last_update": null,
+        "stale": null
+      },
+      {
+        "name": "ES futures",
+        "last_update": null,
+        "stale": null
+      },
+      {
+        "name": "Stocks SIP",
+        "last_update": null,
+        "stale": null
+      },
+      {
+        "name": "Indices (SPX, VIX family)",
+        "last_update": null,
+        "stale": null
+      }
+    ]
+  }
+}

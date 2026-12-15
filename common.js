@@ -80,8 +80,9 @@ async function loadBt() {
   const box = await fetchBox(["bt.json"]);
   if (box && HOST.key) { try { HOST.bt = await openBox(box); HOST.btStamp = Date.now(); } catch (e) { } }
 }
-HOST.ready = refreshLive();
-setInterval(refreshLive, 60000);
+// Pages that show only public files (window.CUP_NO_LIVE, e.g. the Regime Engine page) skip the locked live data.
+HOST.ready = window.CUP_NO_LIVE ? Promise.resolve() : refreshLive();
+if (!window.CUP_NO_LIVE) setInterval(refreshLive, 60000);
 async function getJSON(url) {
   await HOST.ready;
   if (!HOST.live) return { error: "No data on the site yet. Start the publisher on the PC (scripts\\publish_site.py)." };
@@ -116,10 +117,11 @@ const TAB_ICON = {           // simple line icons for the phone tab bar
   "Past Flow": "M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z",
   "Flow Story": "M4 5h16v11H9l-5 4z",
   "Backtests": "M10 3h4M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 7 21h10a1.6 1.6 0 0 0 1.5-2.5L13 9V3",
-  "Map status": "M6 6a2 2 0 1 0 0 .1M18 6a2 2 0 1 0 0 .1M12 18a2 2 0 1 0 0 .1M7.5 7.5l3.5 9M16.5 7.5l-3.5 9M8 6h8" };
-const TAB_SHORT = { "Flow Read": "Flow", "Past Flow": "Past", "Flow Story": "Story", "Backtests": "Tests", "Map status": "Map" };
+  "Map status": "M6 6a2 2 0 1 0 0 .1M18 6a2 2 0 1 0 0 .1M12 18a2 2 0 1 0 0 .1M7.5 7.5l3.5 9M16.5 7.5l-3.5 9M8 6h8",
+  "Regime Engine": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" };
+const TAB_SHORT = { "Flow Read": "Flow", "Past Flow": "Past", "Flow Story": "Story", "Backtests": "Tests", "Map status": "Map", "Regime Engine": "Regime" };
 function topbar(active, metaKids) {
-  const pages = [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["story.html", "Flow Story"], ["backtests.html", "Backtests"], ["map.html", "Map status"]];
+  const pages = [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["story.html", "Flow Story"], ["backtests.html", "Backtests"], ["map.html", "Map status"], ["regime.html", "Regime Engine"]];
   const nav = h("nav", { class: "pages", "aria-label": "Dashboard pages" },
     pages.map(([href, label]) => h("a", { href, "aria-current": label === active ? "page" : null }, label)));
   // Phones: the same pages as a tab bar along the bottom, in reach of a thumb (one, outside the page's own layout).
