@@ -200,6 +200,6 @@ Total: about 4–5 months. No phase starts until the previous one passes its gat
 
 ## 10. Current status
 
-- **Phase 0: not started.** No collectors, storage, features or backtests exist yet.
+- **Phase 0: in progress.** Built: raw schemas, append-only Parquet storage, NYSE session calendar, row-level quality checks, 1-minute bar builder (OHLC, option premium, data ages, missing/stale/low-confidence flags), a collector base class, a synthetic test feed and the replay check (`python -m regime_engine replay --day YYYY-MM-DD`). Not built: real vendor collectors and backfill. No features, regimes or backtests exist yet.
 - Dashboard: placeholder page on the Cupinator site reading `data/regime_engine/status.json` (example data only).
 - Open decisions are listed in `docs/OPEN_QUESTIONS.md`.
