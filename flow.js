@@ -2,7 +2,7 @@
 "use strict";
 const F = { ym: {}, data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
   past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, src: store("cup.story.src") || "own", days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto", gex: store("cup.flow.gex") || "zero", gexb: store("cup.flow.gexb2") || "auto", dp: store("cup.flow.dp2") || "levels", dpmin: store("cup.flow.dpmin") || "10000000",
-  gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", ntop: +store("cup.flow.ntop") || 3, pt: store("cup.flow.pt") || "main", opts: false };   // past: the Past Flow tab; cut: replay time
+  gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", ntop: +store("cup.flow.ntop") || 3, pt: store("cup.flow.pt") || "main", bp: store("cup.flow.bp") || "main", bg: store("cup.flow.bg") || "main", opts: false };   // past: the Past Flow tab; cut: replay time
 const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
 const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#161616";
 // Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
@@ -963,7 +963,6 @@ function render() {
   const conf = () => confluenceBox(d, G);              // a fresh copy for each chart header
   const lv = tk.levels || { list: [], near: {} };
   const hasPrem = v.calls.some(x => x !== null);
-  const calls = last(v.calls), puts = last(v.puts), net = hasPrem ? calls + puts : null;
   const perMin = v.vol.map((x, i) => Math.max(0, x - (i ? v.vol[i - 1] : 0)));
   const share = sc === "zero" && other && last(other.vol) ? `${Math.round(100 * last(v.vol) / last(other.vol))}% of all volume is 0DTE` : "";
   const badge = (txt, val, c) => h("span", { class: "pbadge", style: `--c:${c}` }, h("b", {}, txt), h("span", { class: "mono" }, short(val, true)));
@@ -996,20 +995,29 @@ function render() {
       mtx),
     chartKey(tk, lv),
     levelBox(lv)));
+  // The Premium and Greeks panels each pick their own ticker (the main one, VIX or VIXW), so VIX and VIXW can be read side by side.
+  const sel = key => {
+    const k = ptOpts.some(o => o[0] === F[key]) ? F[key] : "main";
+    return { k, v: k === "main" ? v : d.tickers[k].all, name: k === "main" ? F.ticker : k, scope: k === "main" ? SCOPE[sc] : SCOPE.all };
+  };
+  const pickBox = (key, label, cur) => ptOpts.length > 1 ? h("select", { class: "pick ppick", "aria-label": label, onchange: e => { F[key] = e.target.value; store("cup.flow." + key, F[key]); render(); } },
+    ptOpts.map(([id, name]) => h("option", { value: id, selected: id === cur ? "" : null }, id === "main" ? `${name} · ${SCOPE[sc]}` : `${name} · all exp`))) : null;
+  const bp = sel("bp"), bv = bp.v, bCalls = last(bv.calls), bPuts = last(bv.puts), bNet = bv.calls.some(x => x !== null) ? bCalls + bPuts : null;
   app.append(h("section", { class: "panel", "aria-label": "Premium" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} premium · ${SCOPE[sc]}`), h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, share))),
-    h("div", { class: "fstats" }, stat("Net calls", short(calls, true)), stat("Net puts", short(puts, true)), stat("Net", short(net, true)),
-      stat("Volume", last(v.vol) === null ? "n/a" : last(v.vol).toLocaleString("en-US")),
-      stat("Side unknown", last(v.unk) === null ? "n/a" : Math.round(100 * last(v.unk)) + "%")),
-    readBox("Premium read", (v.reads || {}).premium)));
+    h("div", { class: "head" }, h("h2", {}, `${bp.name} premium · ${bp.scope}`), h("div", { class: "row hrow" }, pickBox("bp", "Premium of", bp.k), conf(), h("span", { class: "sub" }, bp.k === "main" ? share : ""))),
+    h("div", { class: "fstats" }, stat("Net calls", short(bCalls, true)), stat("Net puts", short(bPuts, true)), stat("Net", short(bNet, true)),
+      stat("Volume", last(bv.vol) === null ? "n/a" : last(bv.vol).toLocaleString("en-US")),
+      stat("Side unknown", last(bv.unk) === null ? "n/a" : Math.round(100 * last(bv.unk)) + "%")),
+    readBox("Premium read", (bv.reads || {}).premium)));
+  const bg = sel("bg"), gv = bg.v;
   app.append(h("section", { class: "panel", "aria-label": "Greeks" },
-    h("div", { class: "head" }, h("h2", {}, `${F.ticker} Greeks · ${SCOPE[sc]}`), h("div", { class: "row hrow" }, conf())),
-    h("div", { class: "fstats" }, stat("Delta, by direction", short(last(v.delta)) + " shares"), stat("Vega, bought − sold", short(last(v.vega))),
-      stat("Vega traded", short(last(v.vtraded), "plain"))),
+    h("div", { class: "head" }, h("h2", {}, `${bg.name} Greeks · ${bg.scope}`), h("div", { class: "row hrow" }, pickBox("bg", "Greeks of", bg.k), conf())),
+    h("div", { class: "fstats" }, stat("Delta, by direction", short(last(gv.delta)) + " shares"), stat("Vega, bought − sold", short(last(gv.vega))),
+      stat("Vega traded", short(last(gv.vtraded), "plain"))),
     h("div", { class: "ggrid" },
       h("div", { class: "gcell" }, h("div", { class: "k" }, "Delta, by direction"), h("div", { class: "fbox", id: "c-delta" })),
       h("div", { class: "gcell" }, h("div", { class: "k" }, "Vega, bought − sold"), h("div", { class: "fbox", id: "c-vega" }))),
-    readBox("Greeks read", (v.reads || {}).greeks)));
+    readBox("Greeks read", (gv.reads || {}).greeks)));
   chart($("#c-price"), { t: v.t, label: "Price candles with today's, yesterday's, round and your levels", height: 470, hPhone: 400, plain: true, fmt: pfmt,
     levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], candles: true, ohlc: tk.ohlc || {}, closes: v.price, gex: tk.gex, dp: tk.dp,
     empty: "No price saved for this day yet." });
@@ -1017,8 +1025,8 @@ function render() {
     series: pHas ? [{ name: "Net calls", color: C_CALLS, vals: pv.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: pv.puts }] : [],
     empty: F.past ? "The 0DTE premium lines were not collected for this day (Unusual Whales only serves the trade tape for the latest day). To rebuild them from ThetaData, run scripts\\flow_read.py --backfill --yes on the PC, then restart the publisher. The Greeks below are there."
       : "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
-  chart($("#c-delta"), { t: v.t, label: "Delta by direction", height: 190, series: [{ name: "Delta, by direction", color: C_LINE, vals: v.delta }] });
-  chart($("#c-vega"), { t: v.t, label: "Vega bought minus sold", height: 190, series: [{ name: "Vega, bought − sold", color: C_LINE, vals: v.vega }] });
+  chart($("#c-delta"), { t: gv.t, label: `${bg.name} delta by direction`, height: 190, series: [{ name: "Delta, by direction", color: C_LINE, vals: gv.delta }] });
+  chart($("#c-vega"), { t: gv.t, label: `${bg.name} vega bought minus sold`, height: 190, series: [{ name: "Vega, bought − sold", color: C_LINE, vals: gv.vega }] });
   const pick = v.t.map((t, i) => i).filter(i => v.t[i].endsWith(":00") || v.t[i].endsWith(":30") || i === v.t.length - 1);
   app.append(h("details", { class: "panel" }, h("summary", { style: "cursor:pointer;font-weight:600" }, "The numbers as a table (every 30 minutes)"),
     h("div", { class: "scroll" }, h("table", { class: "ftable mono" },
