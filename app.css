@@ -598,3 +598,13 @@ footer.status{background:rgba(0,0,0,.94)}
 .seg button[aria-pressed="true"],.seg [aria-pressed="true"]{color:#000;background:#f2f2f2;border-color:#f2f2f2}
 .yauto{position:absolute;z-index:3;width:86px;padding:3px 0;border-radius:4px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.8);color:#eee;font:600 11px var(--mono);cursor:pointer}
 .yauto:hover{background:#fff;color:#000}
+
+/* Compact dropdowns in the chart bars (GEX nodes Top N, net premium of) */
+select.pick.npick,select.pick.ppick{min-height:28px;height:28px;padding:2px 26px 2px 9px;font-size:12px;border-radius:6px;
+  background:#000;border:1px solid #2a2a2a;color:#e8e8e8;font-family:"IBM Plex Mono",monospace;cursor:pointer}
+select.pick.npick:hover,select.pick.ppick:hover{border-color:#5a5a5a}
+.subhead select.pick.ppick{margin-left:4px}
+
+/* Slayer-style clean chart (2026-12-18): the OHLC line floats without a box; edge labels are plain small text */
+.fohlc{background:none;padding:0;text-shadow:0 0 4px #000,0 0 2px #000}
+.ftag.ftxt{font-size:10.5px;letter-spacing:.02em}

@@ -2,7 +2,7 @@
 "use strict";
 const F = { ym: {}, data: null, ticker: store("cup.flow.t") || "SPX", scope: store("cup.flow.s") || "zero", timer: null, view: [0, 390], hover: null,
   past: !!window.FLOW_PAST, story: !!window.FLOW_STORY, sday: null, src: store("cup.story.src") || "own", days: null, day: store("cup.past.d"), cut: null, tf: store("cup.flow.tf") || "auto", gex: store("cup.flow.gex") || "zero", gexb: store("cup.flow.gexb2") || "auto", dp: store("cup.flow.dp2") || "levels", dpmin: store("cup.flow.dpmin") || "10000000",
-  gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", ntop: +store("cup.flow.ntop") || 3, opts: false };   // past: the Past Flow tab; cut: replay time
+  gexs: store("cup.flow.gexs") || "zero", walls: store("cup.flow.walls") || "on", lvls: store("cup.flow.lvls") || "on", gmap: store("cup.flow.gmap") || "on", ntop: +store("cup.flow.ntop") || 3, pt: store("cup.flow.pt") || "main", opts: false };   // past: the Past Flow tab; cut: replay time
 const C_UP = "#4fd1a5", C_DOWN = "#ff6b7d";          // candles: TradingView-style green up, red down
 const C_CALLS = "#7aa7ff", C_PUTS = "#ff6b7d", C_LINE = "#e6e9f5", C_PRICE = "#777b93", C_GRID = "#161616";
 // Price levels: grey family for the day's own levels, purple for the owner's. Dash pattern tells the kinds apart.
@@ -278,13 +278,13 @@ function draw(id) {
   const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": o.label, class: "fchart" },
     s("defs", {}, s("clipPath", { id: clip }, s("rect", { x: L, y: T - 2, width: pw, height: ph + VB + 4 }))));
   for (const v of ticks(lo, hi, narrow ? 3 : 4)) {
-    svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#474a60" : C_GRID, "stroke-width": 1 }),
+    svg.append(s("line", { x1: L, x2: L + pw, y1: y(v), y2: y(v), stroke: v === 0 && !o.plain ? "#474a60" : o.candles ? "#0d0d0d" : C_GRID, "stroke-width": 1 }),
       s("text", { x: LA - 6, y: y(v) + 4, "text-anchor": "end", class: "fax" }, o.fmt ? num(v, v > 2000 ? 0 : 1) : short(v, o.money)));
   }
   const st = tstep((b - a) * (narrow ? 1.8 : 1));
   for (let m = Math.ceil((a + 0.01) / st) * st; m <= b; m += st) {
     const px = x(m);
-    svg.append(s("line", { x1: px, x2: px, y1: T, y2: T + ph, stroke: C_GRID, "stroke-width": 1 }));
+    if (!o.candles) svg.append(s("line", { x1: px, x2: px, y1: T, y2: T + ph, stroke: C_GRID, "stroke-width": 1 }));   // price charts: no vertical grid
     if (px > L + pw - 20 && (narrow || px - x(m - st) < 70)) continue;   // a label squeezed against the right edge would sit on the one before it
     svg.append(s("text", { x: px, y: T + ph + VB + 16, "text-anchor": px > L + pw - 20 ? "end" : "middle", class: "fax" }, hm(m)));
   }
@@ -304,7 +304,7 @@ function draw(id) {
   }
   const tags = [];                                   // right-hand labels, laid out together below so none overlap
   if (o.gex && F.gmap !== "off") {                   // GEX nodes behind everything else, the king tagged on the right
-    gexMap(o.gex, g, x, y, a, b, lo, hi);
+    gexMap(o.gex, g, x, y, a, b, lo, hi, cs, bk);
     const kg = heaviest(o.gex)[0];
     if (kg && y(kg.k) >= T && y(kg.k) <= T + ph) tags.push({ y: y(kg.k), at: y(kg.k), rank: 0.2, c: C_KING, pill: true, text: `★ ${narrow && kg.k >= 1000 ? Math.round(kg.k) : num(kg.k, kg.k % 1 ? 1 : 0)}` });
   }
@@ -313,7 +313,7 @@ function draw(id) {
       const ly = y(l.p); if (ly < T - 1 || ly > T + ph + 1) continue;
       const st = LV[l.kind] || LV.round;
       g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: st.c, "stroke-width": 1, "stroke-dasharray": st.dash,
-        opacity: { round: 0.35, today: 0.45, yesterday: 0.4, yours: 0.8 }[l.kind] || 0.45 }));
+        opacity: { round: 0.16, today: 0.3, yesterday: 0.26, yours: 0.7 }[l.kind] || 0.3 }));
       if (l.kind === "round" || (narrow && l.kind !== "yours")) continue;   // phones: only your own levels get a name (the key explains the rest)
       let name = l.kind === "yours" ? l.name : (LVSHORT[l.name] || l.name);
       if (name.length > (narrow ? 8 : 9)) name = name.slice(0, narrow ? 7 : 8) + "…";
@@ -329,7 +329,7 @@ function draw(id) {
         if (i > 0 && w.v[i - 1] !== null && w.v[i - 1] !== undefined && w.v[i - 1] !== w.v[i]) moves.push([x0, wy]);
       }
       if (!d) continue;
-      g.append(s("path", { d, fill: "none", stroke: st.c, "stroke-width": 1.25, "stroke-linecap": "round", "stroke-dasharray": st.dash, opacity: w.scope === "all" ? 0.55 : 0.85 }));
+      g.append(s("path", { d, fill: "none", stroke: st.c, "stroke-width": 1, "stroke-linecap": "round", "stroke-dasharray": st.dash, opacity: w.scope === "all" ? 0.4 : 0.7 }));
       if (lastY === null) continue;
       const lv = w.v.filter(v => v !== null).pop();
       const off = lastY < T - 1 ? "↑ " : lastY > T + ph + 1 ? "↓ " : "";     // off the chart: say so at the edge
@@ -342,7 +342,7 @@ function draw(id) {
   const gx = gOn ? gexBars(o.gex, svg, y, L + pw + 3, GW - 7, T, ph, lo, hi, narrow, T + ph + VB + 16) : null;
   DPL.forEach((l, i) => {                            // dark pool levels: purple lines across the chart, the biggest strongest
     const ly = y(l.k); if (ly < T - 1 || ly > T + ph + 1) return;
-    g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: C_DP, "stroke-width": i ? 1 : 1.6, opacity: i ? 0.55 : 0.85 },
+    g.append(s("line", { x1: L, x2: L + pw, y1: ly, y2: ly, stroke: C_DP, "stroke-width": 1, opacity: i ? 0.35 : 0.6 },
       s("title", {}, `Dark pool level ${num(l.k, l.k % 1 ? 1 : 0)}: ${short(l.n, "plain")} ${o.dp.src} shares so far`)));
     const val = l.k >= 1000 ? (narrow ? String(Math.round(l.k)) : num(l.k, 0)) : num(l.k, l.k % 1 ? 1 : 0);
     tags.push({ y: ly, at: ly, rank: 0.5, c: C_DP, pill: true, text: `DP ${val}` });
@@ -548,12 +548,14 @@ function gexBars(gex, svg, y, x0, len, T, ph, lo, hi, narrow, capY) {
 // size; besides it only the next biggest strikes at least NODE_MIN of the king's size are shown, NODE_TOP in all. So
 // a king of $1M with strikes of $750K, $500K and many of $200K shows the king, $750K and $500K only.
 // Facts about where the gamma sits, not targets. Only snapshots up to the replay time; worked out once per setting.
-const NODE_MIN = 0.25, NODE_TOP = () => Math.min(6, Math.max(3, F.ntop || 3));   // how many: the owner picks 3-6
+// Top 3 and Top 7-10 keep strikes 25%+ of the king; Top 4-6 go down to 10% (the owner's picks, 2026-12-13 and -18).
+const NODE_MIN = 0.25, NODE_TOP = () => Math.min(10, Math.max(3, F.ntop || 3));   // how many: the owner picks 3-10
+const nodeMin = () => NODE_TOP() >= 4 && NODE_TOP() <= 6 ? 0.1 : NODE_MIN;
 const gscope = () => F.gex === "off" ? F.gexs || "zero" : F.gex;
 const nets = (s, b) => grows(s, b).map(r => ({ k: r.k, v: r.c - r.p })).filter(r => r.v);
 function topNodes(s, b) {                               // [{k, v}] king first, then up to two more of 25%+ its size
   const all = nets(s, b).sort((p, q) => Math.abs(q.v) - Math.abs(p.v));
-  return all.length ? all.slice(0, NODE_TOP()).filter(r => Math.abs(r.v) >= (NODE_TOP() > 3 ? 0.1 : NODE_MIN) * Math.abs(all[0].v)) : [];
+  return all.length ? all.slice(0, NODE_TOP()).filter(r => Math.abs(r.v) >= nodeMin() * Math.abs(all[0].v)) : [];
 }
 function gexCells(gex) {
   const b = GB(gex), sc = tapeOn(gex) ? "tape" : gscope(), cut = F.cut === null || F.cut === undefined ? "99:99" : tOf(F.cut), key = `${sc}|${b}|${cut}|${NODE_TOP()}`;
@@ -568,26 +570,38 @@ function gexCells(gex) {
     if (top.length) mx = Math.max(mx, Math.abs(top[0].v));
     return { m: minOf(k), top, at: k };
   });
-  const dots = []; let lastM = -99, j = -1;
-  snaps.forEach((s1, i) => {                     // a column of dots every 5 minutes or more (and the newest snapshot)
-    if (s1.m - lastM < 5 && i < snaps.length - 1) return;
-    lastM = s1.m; j++;
-    s1.top.forEach((r, n) => dots.push({ i: j, m: s1.m, k: r.k, col: r.v > 0 ? C_CALLS : C_PUTS, q: Math.sqrt(Math.abs(r.v) / (mx || 1)), king: n === 0 }));
-  });
   const last = snaps.length ? snaps[snaps.length - 1] : null;
-  return (gex._cells[key] = { dots, step: isFinite(step) ? step : 5, last });
+  return (gex._cells[key] = { snaps, mx, step: isFinite(step) ? step : 5, last });
 }
-function gexMap(gex, g, x, y, a, b, lo, hi) {
-  const { dots, step } = gexCells(gex); if (!dots.length) return;
-  const gap = Math.abs(x(a + 5) - x(a)), every = gap >= 11 ? 1 : Math.ceil(11 / Math.max(gap, 0.1));   // columns 11px+ apart, so dots never run into a solid bead line
-  const rowH = Math.abs(y(0) - y(step)), rMax = Math.max(1.4, Math.min(3.4, rowH * 0.36, gap * every * 0.3));
-  const gg = s("g", { class: "gexmap" });
-  for (const d of dots) {
-    if (d.i % every || d.m < a || d.m > b || d.k < lo || d.k > hi) continue;
-    const cx = x(d.m), cy = y(d.k), r = Math.max(1, rMax * (0.45 + 0.55 * d.q));
-    gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: r.toFixed(2), fill: d.col, "fill-opacity": (0.28 + 0.5 * d.q).toFixed(2) }));
-    if (d.king && r > 1.6) gg.append(s("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r: (r * 0.4).toFixed(2), fill: "#ffffff", "fill-opacity": 0.55 }));
+// Price charts: one column of dots on each candle's centre, from the newest snapshot by that candle's close (the
+// forming candle: the newest there is), so the nodes move with the candles. Candles thinner than 11px: every few
+// candles, counted back from the newest, so dots never run together into a solid line.
+function gexMap(gex, g, x, y, a, b, lo, hi, cs, bk) {
+  const { snaps, mx, step } = gexCells(gex); if (!snaps.length) return;
+  let cols;
+  if (cs && cs.length) {
+    const slot = Math.abs(x(a + bk) - x(a)), every = slot >= 5 ? 1 : Math.ceil(5 / Math.max(slot, 0.1));
+    cols = { w: slot * every, at: cs.filter((c, i) => (cs.length - 1 - i) % every === 0).map(c => ({ cx: x(c.m0 + bk / 2), end: c.m0 + bk - 1 })) };
+  } else {
+    const gap = Math.abs(x(a + 5) - x(a)), every = gap >= 11 ? 5 : 5 * Math.ceil(11 / Math.max(gap, 0.1));
+    cols = { w: Math.abs(x(a + every) - x(a)), at: [] };
+    for (let m = Math.ceil(a / every) * every; m <= b; m += every) cols.at.push({ cx: x(m), end: m });
   }
+  const rowH = Math.abs(y(0) - y(step)), rMax = Math.max(1.4, Math.min(2.8, rowH * 0.3, cols.w * 0.3));
+  const ms = snaps.map(s1 => s1.m), gg = s("g", { class: "gexmap" }), glow = s("g", { class: "gexglow" });
+  for (const col of cols.at) {
+    let j = -1, lo2 = 0, hi2 = ms.length - 1;
+    while (lo2 <= hi2) { const mid = (lo2 + hi2) >> 1; if (ms[mid] <= col.end) { j = mid; lo2 = mid + 1; } else hi2 = mid - 1; }
+    if (j < 0) continue;
+    snaps[j].top.forEach((r, n) => {
+      if (r.k < lo || r.k > hi) return;
+      const q = Math.sqrt(Math.abs(r.v) / (mx || 1)), rr = Math.max(0.9, rMax * (0.45 + 0.55 * q)), cy = y(r.k).toFixed(1), cx = col.cx.toFixed(1);
+      const c = n === 0 ? "#ffffff" : r.v > 0 ? "#a9c6ff" : "#ff9eac";              // light tints; the king glows white
+      if (q > 0.45) glow.append(s("circle", { cx, cy, r: (rr * 2.4).toFixed(2), fill: r.v > 0 ? C_CALLS : C_PUTS, "fill-opacity": (0.1 + 0.14 * q).toFixed(2) }));
+      gg.append(s("circle", { cx, cy, r: rr.toFixed(2), fill: c, "fill-opacity": (0.35 + 0.65 * q).toFixed(2) }));
+    });
+  }
+  g.append(glow);
   g.append(gg);
 }
 // The newest snapshot's nodes, for the line above the chart and the king's tag: [{k, v}] or [].
@@ -654,8 +668,11 @@ function placeTags(svg, tags, x0, top, bot, narrow) {
   if (over > 0) { keep[keep.length - 1].y -= over; for (let i = keep.length - 2; i >= 0; i--) keep[i].y = Math.min(keep[i].y, keep[i + 1].y - gap); }
   for (const t of keep) {
     const tx = x0 + 9;
-    svg.append(s("path", { d: `M${x0} ${t.at.toFixed(1)}L${x0 + 4} ${t.at.toFixed(1)}L${tx - 1} ${t.y.toFixed(1)}`, fill: "none", stroke: t.c, "stroke-width": 1, opacity: 0.7 }));
-    if (t.pill) {
+    if (t.solid || Math.abs(t.y - t.at) > 2)            // a leader only where a label had to move off its line
+      svg.append(s("path", { d: `M${x0} ${t.at.toFixed(1)}L${x0 + 4} ${t.at.toFixed(1)}L${tx - 1} ${t.y.toFixed(1)}`, fill: "none", stroke: t.c, "stroke-width": 1, opacity: 0.45 }));
+    if (t.pill && !t.solid) {
+      svg.append(s("text", { x: tx + 1, y: t.y + 3.6, class: "ftag ftxt", fill: t.c, opacity: t.dash ? 0.7 : 1 }, t.text));
+    } else if (t.pill) {
       const wd = Math.min(t.text.length * (narrow ? 6 : 6.1) + 12, narrow ? 64 : 120);
       svg.append(s("rect", { x: tx, y: t.y - 7.5, width: wd, height: 15, rx: t.solid ? 2 : 3, fill: t.c, "fill-opacity": t.solid ? 1 : 0.16,
         stroke: t.c, "stroke-opacity": 0.6, "stroke-dasharray": t.dash ? "3 2" : null }),
@@ -734,6 +751,9 @@ function layerBar(tk) {
   const gexScope = F.gex === "off" ? F.gexs || "zero" : F.gex;
   const row = h("div", { class: "layers", role: "group", "aria-label": "Show on the chart" },
     hasG ? chip("GEX map", F.gmap !== "off", () => set("gmap", F.gmap === "off" ? "on" : "off", "cup.flow.gmap"), C_CALLS) : null,
+    hasG && F.gmap !== "off" ? h("select", { class: "pick npick", "aria-label": "GEX nodes shown", title: "How many GEX nodes: Top 3 and 7-10 keep strikes 25%+ of the king, Top 4-6 down to 10%",
+      onchange: e => { F.ntop = +e.target.value; store("cup.flow.ntop", e.target.value); render(); } },
+      [3, 4, 5, 6, 7, 8, 9, 10].map(n => h("option", { value: String(n), selected: n === NODE_TOP() ? "" : null }, `Top ${n}`))) : null,
     hasG ? chip("GEX bars", F.gex !== "off", () => set("gex", F.gex === "off" ? gexScope : "off", "cup.flow.gex"), C_CALLS) : null,
     hasD ? chip("Dark pool prints", dpOn("prints"), () => dpSet("prints"), C_DP) : null,
     hasD ? chip("Dark pool levels", dpOn("levels"), () => dpSet("levels"), C_DP) : null,
@@ -744,7 +764,6 @@ function layerBar(tk) {
     hasG ? h("span", { class: "k" }, "GEX") : null,
     hasG ? seg("GEX expirations", [["zero", "0DTE"], ["all", "All exp"]], gexScope, id => { F.gexs = id; store("cup.flow.gexs", id); set("gex", id, "cup.flow.gex"); }) : null,
     hasG ? seg("GEX from", [["auto", "Volume (auto)"], ["oi", "Open interest"], ["vol", "Volume (5 min)"], ...(hasTape(tk.gex) ? [["tape", "Volume (1 min)"], ["dir", "Directional"]] : [])], F.gexb, id => set("gexb", id, "cup.flow.gexb2")) : null,
-    hasG ? seg("GEX nodes shown", [["3", "Top 3"], ["4", "Top 4"], ["5", "Top 5"], ["6", "Top 6"]], String(NODE_TOP()), id => { F.ntop = +id; store("cup.flow.ntop", id); render(); }) : null,
     hasD ? h("span", { class: "k" }, "Prints") : null,
     hasD ? seg("Smallest print shown", [["2000000", "$2M+"], ["5000000", "$5M+"], ["10000000", "$10M+"], ["25000000", "$25M+"]], String(F.dpmin), id => set("dpmin", id, "cup.flow.dpmin")) : null) : null;
   const hv = F.gmap !== "off" && hasG ? heaviest(tk.gex) : [];      // the nodes now, like Slayer's "Heaviest" line
@@ -766,7 +785,7 @@ function chartKey(tk, lv) {
       h("span", {}, h("i", { class: "lg lg-line", style: `--c:${LV.yours.c}` }), "Your levels"),
       (lv.walls || []).length ? h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), h("i", { class: "lg lg-line", style: `--c:${C_PUTS}` }), "Call / put wall (solid 0DTE, dashed all expirations)") : null),
     h("ul", { class: "keylist" },
-      F.gmap !== "off" && heaviest(tk.gex || {}).length ? h("li", {}, `GEX nodes (dots): from ${gname(tk.gex)}${GB(tk.gex) === "tape" ? " (worked out here every minute from today's 0DTE trades)" : ""}. Every 5 minutes the net gamma per strike (calls minus puts; blue +, red -); the KING node (white centre, ★ tag on the right) is the biggest, and only up to ${NODE_TOP() - 1} more strikes are shown, each at least ${NODE_TOP() > 3 ? 10 : Math.round(NODE_MIN * 100)}% of the king's size. "Heaviest" above the chart lists them now. Whether price turns at them is being tested (backtest_gex_nodes.py, backtest_gex_volume_nodes.py).`) : null,
+      F.gmap !== "off" && heaviest(tk.gex || {}).length ? h("li", {}, `GEX nodes (dots): from ${gname(tk.gex)}${GB(tk.gex) === "tape" ? " (worked out here every minute from today's 0DTE trades)" : ""}. On each candle, the net gamma per strike as of that candle's close (calls minus puts; blue +, red -); the KING node (white centre, ★ tag on the right) is the biggest, and only up to ${NODE_TOP() - 1} more strikes are shown, each at least ${Math.round(nodeMin() * 100)}% of the king's size. "Heaviest" above the chart lists them now. Whether price turns at them is being tested (backtest_gex_nodes.py, backtest_gex_volume_nodes.py).`) : null,
       sn ? h("li", {}, `GEX column (right): gamma exposure at each strike as of ${sn.at} ET. ${tapeOn(tk.gex) ? (GB(tk.gex) === "dir"
         ? "Directional, worked out here every minute from today's 0DTE trades: the dealers' side, signed (a customer buy = the dealer sold, short gamma). Blue = dealers long gamma at that strike, red = short. This assumes dealers take the other side of every trade."
         : "Volume, worked out here every minute from today's 0DTE trades (contracts traded so far x gamma), calls blue and puts red.")
@@ -949,6 +968,12 @@ function render() {
   const share = sc === "zero" && other && last(other.vol) ? `${Math.round(100 * last(v.vol) / last(other.vol))}% of all volume is 0DTE` : "";
   const badge = (txt, val, c) => h("span", { class: "pbadge", style: `--c:${c}` }, h("b", {}, txt), h("span", { class: "mono" }, short(val, true)));
   const mtx = gexMatrix(tk, last(v.price.filter(x => x !== null && x !== undefined)));
+  // The net premium pane under the price chart: the main ticker's, or VIX's / VIXW's (all expirations), picked here.
+  const ptOpts = [["main", F.ticker], ...["VIX", "VIXW"].filter(n => n !== F.ticker && d.tickers[n] && (d.tickers[n].all || {}).t).map(n => [n, n])];
+  const ptKey = ptOpts.some(o => o[0] === F.pt) ? F.pt : "main";
+  const pv = ptKey === "main" ? v : d.tickers[ptKey].all, pName = ptKey === "main" ? F.ticker : ptKey;
+  const pHas = pv.calls.some(x => x !== null), pCalls = last(pv.calls), pPuts = last(pv.puts);
+  const pPer = pv.vol.map((x, i) => Math.max(0, x - (i ? pv.vol[i - 1] : 0)));
   app.append(h("section", { class: "panel work", "aria-label": "Price and levels" },
     h("div", { class: "head" }, h("h2", {}, `${F.ticker} price and levels`),
       h("div", { class: "row hrow" }, conf(), h("span", { class: "sub" }, lv.prior_day ? `Yesterday = ${lv.prior_day}` : ""),
@@ -959,11 +984,14 @@ function render() {
         h("div", { class: "fbox", id: "c-price" }),
         h("div", { class: "subpane" },
           h("div", { class: "subhead" }, h("span", { class: "k" }, "Net premium"),
+            ptOpts.length > 1 ? h("select", { class: "pick ppick", "aria-label": "Net premium of", onchange: e => { F.pt = e.target.value; store("cup.flow.pt", F.pt); render(); } },
+              ptOpts.map(([id, name]) => h("option", { value: id, selected: id === ptKey ? "" : null }, id === "main" ? `${name} · ${SCOPE[sc]}` : `${name} · all exp`))) :
+              h("span", { class: "sub" }, pName),
             h("span", { class: "legend" },
               h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Calls"),
               h("span", {}, h("i", { class: "lg lg-dash", style: `--c:${C_PUTS}` }), "Puts"),
               h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_PRICE};border-top-width:1px` }), "Price")),
-            hasPrem ? h("span", { class: "pbadges" }, badge("Calls", calls, C_CALLS), badge("Puts", puts, C_PUTS)) : null),
+            pHas ? h("span", { class: "pbadges" }, badge("Calls", pCalls, C_CALLS), badge("Puts", pPuts, C_PUTS)) : null),
           h("div", { class: "fbox", id: "c-prem" }))),
       mtx),
     chartKey(tk, lv),
@@ -985,8 +1013,8 @@ function render() {
   chart($("#c-price"), { t: v.t, label: "Price candles with today's, yesterday's, round and your levels", height: 470, hPhone: 400, plain: true, fmt: pfmt,
     levels: lv.list, walls: lv.walls || [], series: [{ name: "Price", color: C_LINE, vals: v.price }], candles: true, ohlc: tk.ohlc || {}, closes: v.price, gex: tk.gex, dp: tk.dp,
     empty: "No price saved for this day yet." });
-  chart($("#c-prem"), { t: v.t, label: "Net call and net put premium (calls solid, puts dashed, price grey on its own scale, volume per minute as bars)", money: true, height: 190, hPhone: 170, bars: perMin, price: v.price,
-    series: hasPrem ? [{ name: "Net calls", color: C_CALLS, vals: v.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: v.puts }] : [],
+  chart($("#c-prem"), { t: pv.t, label: `${pName} net call and net put premium (calls solid, puts dashed, price grey on its own scale, volume per minute as bars)`, money: true, height: 190, hPhone: 170, bars: pPer, price: pv.price,
+    series: pHas ? [{ name: "Net calls", color: C_CALLS, vals: pv.calls }, { name: "Net puts", color: C_PUTS, dash: true, vals: pv.puts }] : [],
     empty: F.past ? "The 0DTE premium lines were not collected for this day (Unusual Whales only serves the trade tape for the latest day). To rebuild them from ThetaData, run scripts\\flow_read.py --backfill --yes on the PC, then restart the publisher. The Greeks below are there."
       : "The 0DTE premium lines are not available for this day (no trade tape was collected). The Greeks below are." });
   chart($("#c-delta"), { t: v.t, label: "Delta by direction", height: 190, series: [{ name: "Delta, by direction", color: C_LINE, vals: v.delta }] });
