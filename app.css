@@ -470,7 +470,7 @@ body:not(.ready) .wrap>*:nth-child(4){animation-delay:.12s}body:not(.ready) .wra
 nav.tabbar{display:none}
 @media (max-width:640px){
   nav.pages{display:none}
-  nav.tabbar{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;
+  nav.tabbar{display:grid;grid-template-columns:repeat(7,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(12,13,21,.92);border-top:1px solid rgba(160,150,255,.12);
     -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
   nav.tabbar a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;border-radius:10px;color:var(--faint);
