@@ -968,8 +968,13 @@ function render() {
   const badge = (txt, val, c) => h("span", { class: "pbadge", style: `--c:${c}` }, h("b", {}, txt), h("span", { class: "mono" }, short(val, true)));
   const mtx = gexMatrix(tk, last(v.price.filter(x => x !== null && x !== undefined)));
   // The net premium pane under the price chart: the main ticker's, or VIX's / VIXW's (all expirations), picked here.
-  const ptOpts = [["main", F.ticker], ...["VIX", "VIXW"].filter(n => n !== F.ticker && d.tickers[n] && (d.tickers[n].all || {}).t).map(n => [n, n])];
-  const ptKey = ptOpts.some(o => o[0] === F.pt) ? F.pt : "main";
+  // VIX and VIXW are always listed; one with no saved flow for this day is greyed out ("no data for this day").
+  const hasT = n => !!(d.tickers[n] && (d.tickers[n].all || {}).t && d.tickers[n].all.t.length);
+  const ptOpts = [["main", F.ticker], ...["VIX", "VIXW"].filter(n => n !== F.ticker).map(n => [n, n])];
+  const okKey = k => k === "main" || hasT(k);
+  const optEls = cur => ptOpts.map(([id, name]) => h("option", { value: id, selected: id === cur ? "" : null, disabled: okKey(id) ? null : "" },
+    id === "main" ? `${name} · ${SCOPE[sc]}` : okKey(id) ? `${name} · all exp` : `${name} · no data for this day`));
+  const ptKey = ptOpts.some(o => o[0] === F.pt) && okKey(F.pt) ? F.pt : "main";
   const pv = ptKey === "main" ? v : d.tickers[ptKey].all, pName = ptKey === "main" ? F.ticker : ptKey;
   const pHas = pv.calls.some(x => x !== null), pCalls = last(pv.calls), pPuts = last(pv.puts);
   const pPer = pv.vol.map((x, i) => Math.max(0, x - (i ? pv.vol[i - 1] : 0)));
@@ -984,7 +989,7 @@ function render() {
         h("div", { class: "subpane" },
           h("div", { class: "subhead" }, h("span", { class: "k" }, "Net premium"),
             ptOpts.length > 1 ? h("select", { class: "pick ppick", "aria-label": "Net premium of", onchange: e => { F.pt = e.target.value; store("cup.flow.pt", F.pt); render(); } },
-              ptOpts.map(([id, name]) => h("option", { value: id, selected: id === ptKey ? "" : null }, id === "main" ? `${name} · ${SCOPE[sc]}` : `${name} · all exp`))) :
+              optEls(ptKey)) :
               h("span", { class: "sub" }, pName),
             h("span", { class: "legend" },
               h("span", {}, h("i", { class: "lg lg-line", style: `--c:${C_CALLS}` }), "Calls"),
@@ -997,11 +1002,11 @@ function render() {
     levelBox(lv)));
   // The Premium and Greeks panels each pick their own ticker (the main one, VIX or VIXW), so VIX and VIXW can be read side by side.
   const sel = key => {
-    const k = ptOpts.some(o => o[0] === F[key]) ? F[key] : "main";
+    const k = ptOpts.some(o => o[0] === F[key]) && okKey(F[key]) ? F[key] : "main";
     return { k, v: k === "main" ? v : d.tickers[k].all, name: k === "main" ? F.ticker : k, scope: k === "main" ? SCOPE[sc] : SCOPE.all };
   };
   const pickBox = (key, label, cur) => ptOpts.length > 1 ? h("select", { class: "pick ppick", "aria-label": label, onchange: e => { F[key] = e.target.value; store("cup.flow." + key, F[key]); render(); } },
-    ptOpts.map(([id, name]) => h("option", { value: id, selected: id === cur ? "" : null }, id === "main" ? `${name} · ${SCOPE[sc]}` : `${name} · all exp`))) : null;
+    optEls(cur)) : null;
   const bp = sel("bp"), bv = bp.v, bCalls = last(bv.calls), bPuts = last(bv.puts), bNet = bv.calls.some(x => x !== null) ? bCalls + bPuts : null;
   app.append(h("section", { class: "panel", "aria-label": "Premium" },
     h("div", { class: "head" }, h("h2", {}, `${bp.name} premium · ${bp.scope}`), h("div", { class: "row hrow" }, pickBox("bp", "Premium of", bp.k), conf(), h("span", { class: "sub" }, bp.k === "main" ? share : ""))),
