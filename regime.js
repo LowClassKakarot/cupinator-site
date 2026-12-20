@@ -35,7 +35,7 @@ function render() {
     card("Current phase", "Phase " + (ph.current ?? 0), ph.name || "", st[1]),
     card("Phase state", st[0], (d.phases || [])[ph.current ?? 0] ? "Gate: " + d.phases[ph.current ?? 0].gate : ""),
     card("Checklist", `${done} / ${total}`, "items done"),
-    card("Live read", live.is_live ? "Live" : "Not live", live.is_live ? "as of " + hhmm(live.as_of) : "Shadow run starts in Phase 4", live.is_live ? "var(--teal)" : null)));
+    card("Live read", live.is_live ? "Live" : "Not live", live.is_live ? "as of " + hhmm(live.as_of) : "Runs weekdays 9:31 AM–4:00 PM ET", live.is_live ? "var(--teal)" : null)));
 
   app.append(panel("Phases and gates", "No phase starts until the one before it passes its gate · about 4–5 months",
     h("div", { class: "scroll", style: "margin-top:10px" }, h("div", { class: "steps", style: "grid-template-columns:repeat(5,minmax(150px,1fr));min-width:780px" },
