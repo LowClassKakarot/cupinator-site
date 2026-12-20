@@ -29,9 +29,33 @@ const minOf = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) - MIN0;
 async function load() {
   if (F.past) return loadPast();
   if (F.story) return storyLoad();
-  const d = await getJSON("/api/flow");
-  if (F.data && !d.error && F.data.updated === d.updated && F.data.day === d.day) return;   // nothing new: leave the charts be
+  const [d, r] = await Promise.all([getJSON("/api/flow"), getJSON("/api/regime").catch(() => null)]);
+  const g = (r && r.live && r.live.gex_line) || null, gOld = F.reg ? F.reg.as_of : null;
+  F.reg = g;
+  if (F.data && !d.error && F.data.updated === d.updated && F.data.day === d.day && (g ? g.as_of : null) === gOld) return;   // nothing new
   F.data = d; render();
+}
+
+// The Regime Engine's one confirmed finding as a context line (docs/regime-engine-phase3-results.md): with our own GEX
+// (start-of-day open interest) below zero, SPX's next 15 minutes tended to move more than usual; above zero, less.
+// Shown only while the engine's live read is fresh (today, at most 5 minutes old). Context only: no direction.
+function movesLine() {
+  const g = F.reg;
+  if (!g || !g.text || !g.as_of) return null;
+  const t = new Date(g.as_of), age = (Date.now() - t.getTime()) / 60000;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  if (t.toLocaleDateString("en-CA", { timeZone: "America/New_York" }) !== today || age > 5) return null;
+  const big = g.gex_sign === "-", c = big ? "var(--gold)" : "var(--teal)";
+  const bn = g.gex === null ? "–" : (g.gex < 0 ? "−" : "+") + "$" + (Math.abs(g.gex) / 1e9).toFixed(1) + "B per 1%";
+  const flip = g.gamma_flip === null ? "no flip within 3%" :
+    `gamma flip ${Math.round(g.gamma_flip)} (${Math.abs(g.distance_to_flip_pct).toFixed(2)}% ${g.distance_to_flip_pct > 0 ? "above" : "below"} price)`;
+  return h("section", { class: "panel movesline", "aria-label": "Moves", style: `border-left:3px solid ${c}` },
+    h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline" },
+      h("b", { style: `color:${c}` }, g.text),
+      h("span", { class: "mono sub" }, `GEX ${bn}`),
+      h("span", { class: "mono sub" }, flip),
+      h("span", { class: "sub" }, `Regime Engine · as of ${hhmm(g.as_of)} ET`)),
+    h("div", { class: "fread-note", style: "margin-top:4px" }, g.note || "Context only: says nothing about direction."));
 }
 
 function ticks(lo, hi, n = 4) {
@@ -950,6 +974,7 @@ function render() {
   const sc = F.scope === "zero" && !hasZero ? "all" : F.scope;              // no 0DTE for this ticker: all expirations
   const v = tk[sc], other = tk[sc === "zero" ? "all" : "zero"];
   const warn = F.past ? null : ageBanner(d); if (warn) app.append(warn);
+  const mv = F.past ? null : movesLine(); if (mv) app.append(mv);
   const pickT = id => { F.ticker = id; store("cup.flow.t", id); render(); };
   app.append(h("section", { class: "panel toolbar stick", "aria-label": "What to show" },
     h("div", { class: "grp" }, h("span", { class: "k" }, "Main"), seg("Ticker", G.main.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, pickT)),

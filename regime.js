@@ -95,12 +95,88 @@ function render() {
   // ---- Phase 4 live dashboard (placeholders until the engine writes live data)
   app.append(h("div", { class: "k", style: "margin-top:6px" }, "Live dashboard · Phase 4"));
   app.append(h("div", { class: "row" },
-    h("div", { class: "grow" }, panel("Now", "Regime, U and E over the last 60 minutes, GEX sign, distance to the gamma flip", notLive())),
-    h("div", { class: "side" }, panel("Scorecard", "Live hit rates beside the backtest's", notLive()))));
+    h("div", { class: "grow" }, panel("Now", "GEX sign and distance to the gamma flip (the one confirmed finding)", nowGex(live.gex_line))),
+    h("div", { class: "side" }, panel("GEX forward test", "Live days from Dec 15 · rule written down before they were scored", gexCard(live.gex_forward)),
+      panel("Part 5 forward test", "VIXW timing and greeks vs premium · counts only until the evaluation", part5Card(live.part5_forward)),
+      panel("Part 7 forward test", "Straddle decay, liquidity, charm forecast · counts only until the evaluation", part7Card(live.part7_forward)))));
   app.append(panel("Regime timeline", "Today's regimes as colored bands under the SPX price", notLive()));
   app.append(h("div", { class: "row" },
     h("div", { class: "grow" }, panel("Event log", "Each flagged event and the SPX move that followed", notLive())),
     h("div", { class: "side" }, panel("Feature breakdown", "Which inputs drive U and E right now", notLive()))));
+}
+
+// The GEX context line: GEX below zero = moves likely larger than usual, above = quieter (size only, never direction).
+function nowGex(g) {
+  if (!g || !g.as_of) return notLive();
+  const t = new Date(g.as_of), today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const fresh = t.toLocaleDateString("en-CA", { timeZone: "America/New_York" }) === today && (Date.now() - t.getTime()) / 60000 <= 5;
+  const c = g.gex_sign === "-" ? "var(--gold)" : "var(--teal)";
+  const row = (k, v) => h("div", { style: "display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px" },
+    h("span", { class: "sub" }, k), h("span", { class: "mono" }, v));
+  return h("div", { style: "margin-top:8px" },
+    h("div", { style: `font-size:17px;font-weight:600;color:${fresh ? c : "var(--faint)"}` }, fresh ? g.text : "No live read right now"),
+    h("div", { class: "sub", style: "margin:2px 0 8px" }, (fresh ? "As of " : "Last read ") + hhmm(g.as_of) + " ET" + (fresh ? "" : " · " + g.as_of.slice(0, 10))),
+    row("GEX", g.gex === null ? "–" : (g.gex < 0 ? "−" : "+") + "$" + (Math.abs(g.gex) / 1e9).toFixed(1) + "B per 1%"),
+    row("Gamma flip", g.gamma_flip === null ? "none within 3%" : String(Math.round(g.gamma_flip))),
+    row("Distance to the flip", g.distance_to_flip_pct === null ? "–" : `${Math.abs(g.distance_to_flip_pct).toFixed(2)}% ${g.distance_to_flip_pct > 0 ? "above" : "below"} price`),
+    row("SPX", g.spx === null ? "–" : g.spx.toFixed(2)),
+    h("div", { class: "fread-note", style: "margin-top:8px" }, g.note || "Context only: says nothing about direction."));
+}
+
+function gexCard(c) {
+  if (!c) return notLive();
+  const row = (k, v) => h("div", { style: "display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px" },
+    h("span", { class: "sub" }, k), h("span", { class: "mono" }, v));
+  const v = c.verdict, col = v === "PASS" ? "var(--teal)" : v === "FAIL" ? "var(--coral)" : "var(--blue)";
+  return h("div", { style: "margin-top:8px" },
+    h("div", { style: `font-size:17px;font-weight:600;color:${col}` }, v ? v : "Collecting"),
+    h("div", { class: "sub", style: "margin:2px 0 8px" }, v ? "Evaluated once, by the written rule" :
+      `No verdict until the evaluation · ${c.days_to_evaluation} trading days to go (at least)`),
+    row("Live days scored", String(c.live_days)),
+    row("GEX-below episodes", `${c.episodes} on ${c.episode_days} days (need 15 on 10)`),
+    c.running ? row("Running size, below / above zero", `${c.running.below ?? "–"} / ${c.running.above ?? "–"}`) : null,
+    h("div", { class: "fread-note", style: "margin-top:8px" }, c.rule || ""));
+}
+
+// Part 5 (VIXW timing, greeks vs premium): counts toward the written minimums, never results before the evaluation.
+function part5Card(c) {
+  if (!c) return notLive();
+  const row = (k, v) => h("div", { style: "display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px" },
+    h("span", { class: "sub" }, k), h("span", { class: "mono" }, v));
+  const r = c.results, n = c.need || {};
+  const res = k => h("span", { style: `color:${r[k] === "PASS" ? "var(--teal)" : "var(--coral)"}` }, r[k]);
+  return h("div", { style: "margin-top:8px" },
+    h("div", { style: `font-size:17px;font-weight:600;color:${r ? "var(--gold)" : "var(--blue)"}` }, r ? "Evaluated" : "Collecting"),
+    h("div", { class: "sub", style: "margin:2px 0 8px" }, r ? "Evaluated once, by the written rules" :
+      `No results until the evaluation · ${c.days_to_evaluation} trading days to go (at least)`),
+    row("Live days scored", `${c.live_days} of ${n.live_days ?? 60}`),
+    row("VIXW beyond ±1, days", `morning ${c.h4_days_am} · afternoon ${c.h4_days_pm} (need ${n.h4_days_each_window ?? 30} each)`),
+    row("VIXW spikes", `${c.spikes} on ${c.spike_days} days (need ${n.spikes ?? 25} on ${n.spike_days ?? 15})`),
+    r ? row("H4 VIXW flips by time of day", res("H4")) : null,
+    r ? row("H4b spikes keep one direction", res("H4b")) : null,
+    r ? row("H5 greeks beat premium", res("H5")) : null,
+    h("div", { class: "fread-note", style: "margin-top:8px" }, c.rule || ""));
+}
+
+// Part 7 (H7 straddle decay, H8 liquidity withdrawal, H9 charm flow forecast): counts only before the evaluation.
+function part7Card(c) {
+  if (!c) return notLive();
+  const row = (k, v) => h("div", { style: "display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px" },
+    h("span", { class: "sub" }, k), h("span", { class: "mono" }, v));
+  const r = c.results, n = c.need || {};
+  const res = k => h("span", { style: `color:${r[k] === "PASS" ? "var(--teal)" : "var(--coral)"}` }, r[k]);
+  return h("div", { style: "margin-top:8px" },
+    h("div", { style: `font-size:17px;font-weight:600;color:${r ? "var(--gold)" : "var(--blue)"}` }, r ? "Evaluated" : "Collecting"),
+    h("div", { class: "sub", style: "margin:2px 0 8px" }, r ? "Evaluated once, by the written rules (Holm-corrected with the other live tests)" :
+      `No results until the evaluation · ${c.days_to_evaluation} trading days to go (at least)`),
+    row("Live days scored", `${c.live_days} of ${n.live_days ?? 60}`),
+    row("H7 days with a top-fifth reading", `${c.h7_top_days} (need ${n.h7_top_days ?? 40})`),
+    row("H8 liquidity events", `${c.h8_events} on ${c.h8_event_days} days (need ${n.h8_events ?? 25} on ${n.h8_event_days ?? 15})`),
+    row("H9 afternoon days, |z| ≥ 1", `${c.h9_days} (need ${n.h9_days ?? 30})`),
+    r ? row("H7 straddle decay → bigger moves", res("H7")) : null,
+    r ? row("H8 liquidity pulled → bigger moves", res("H8")) : null,
+    r ? row("H9 charm flow → direction", res("H9")) : null,
+    h("div", { class: "fread-note", style: "margin-top:8px" }, c.rule || ""));
 }
 
 function regimeMap(cur) {
