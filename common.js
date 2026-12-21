@@ -94,6 +94,15 @@ async function getJSON(url) {
     const got = HOST.past[pm[1]];
     return (got && got.api && got.api[url]) || { error: "That day is not on the site yet. The publisher adds past days when it starts." };
   }
+  const cm = url.match(/^\/api\/cvd\/day\?day=(\d{4}-\d{2}-\d{2})$/);
+  if (cm) {                               // a CVD Backtests day: its own locked file, fetched when first opened
+    if (!HOST.past["cvd" + cm[1]] && HOST.key) {
+      const box = await fetchBox(["cvd/" + cm[1] + ".json"]);
+      if (box) { try { HOST.past["cvd" + cm[1]] = await openBox(box); } catch (e) { } }
+    }
+    const got = HOST.past["cvd" + cm[1]];
+    return (got && got.api && got.api[url]) || { error: "That day is not on the site. The site keeps the newest 20 days; the PC dashboard has them all." };
+  }
   const isBt = url.startsWith("/api/backtest");
   if (isBt) await loadBt();
   const api = ((isBt ? HOST.bt : HOST.live) || {}).api || {};
@@ -117,10 +126,11 @@ const TAB_ICON = {           // simple line icons for the phone tab bar
   "Flow Story": "M4 5h16v11H9l-5 4z",
   "Backtests": "M10 3h4M11 3v6l-5.5 9.5A1.6 1.6 0 0 0 7 21h10a1.6 1.6 0 0 0 1.5-2.5L13 9V3",
   "Map status": "M6 6a2 2 0 1 0 0 .1M18 6a2 2 0 1 0 0 .1M12 18a2 2 0 1 0 0 .1M7.5 7.5l3.5 9M16.5 7.5l-3.5 9M8 6h8",
-  "Regime Engine": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" };
-const TAB_SHORT = { "Flow Read": "Flow", "Past Flow": "Past", "Flow Story": "Story", "Backtests": "Tests", "Map status": "Map", "Regime Engine": "Regime" };
+  "Regime Engine": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  "CVD Backtests": "M6 4v16M6 8h-2v6h4V8zM12 6v12M10 9h4v5h-4zM18 3v15M16 6h4v8h-4z" };
+const TAB_SHORT = { "Flow Read": "Flow", "Past Flow": "Past", "Flow Story": "Story", "Backtests": "Tests", "Map status": "Map", "Regime Engine": "Regime", "CVD Backtests": "CVD" };
 function topbar(active, metaKids) {
-  const pages = [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["story.html", "Flow Story"], ["backtests.html", "Backtests"], ["map.html", "Map status"], ["regime.html", "Regime Engine"]];
+  const pages = [["index.html", "Live"], ["flow.html", "Flow Read"], ["past.html", "Past Flow"], ["story.html", "Flow Story"], ["backtests.html", "Backtests"], ["map.html", "Map status"], ["regime.html", "Regime Engine"], ["cvd.html", "CVD Backtests"]];
   const nav = h("nav", { class: "pages", "aria-label": "Dashboard pages" },
     pages.map(([href, label]) => h("a", { href, "aria-current": label === active ? "page" : null }, label)));
   // Phones: the same pages as a tab bar along the bottom, in reach of a thumb (one, outside the page's own layout).
