@@ -100,7 +100,9 @@ function render() {
     h("div", { class: "grow" }, panel("Now", "GEX sign and distance to the gamma flip (the one confirmed finding)", nowGex(live.gex_line))),
     h("div", { class: "side" }, panel("GEX forward test", "Live days from Dec 15 · rule written down before they were scored", gexCard(live.gex_forward)),
       panel("Part 5 forward test", "VIXW timing and greeks vs premium · counts only until the evaluation", part5Card(live.part5_forward)),
-      panel("Part 7 forward test", "Straddle decay, liquidity, charm forecast · counts only until the evaluation", part7Card(live.part7_forward)))));
+      panel("Part 7 forward test", "Straddle decay, liquidity, charm forecast · counts only until the evaluation", part7Card(live.part7_forward)),
+      panel("CVD forward test", "Parts 8–9: divergence, options lead, absorption, big vs small · counts only until the evaluation",
+        cvdTestCard(live.part8_forward, live.part9_forward)))));
   app.append(panel("Regime timeline", "Today's regimes as colored bands under the SPX price", notLive()));
   app.append(h("div", { class: "row" },
     h("div", { class: "grow" }, panel("Event log", "Each flagged event and the SPX move that followed", notLive())),
@@ -179,6 +181,43 @@ function part7Card(c) {
     r ? row("H8 liquidity pulled → bigger moves", res("H8")) : null,
     r ? row("H9 charm flow → direction", res("H9")) : null,
     h("div", { class: "fread-note", style: "margin-top:8px" }, c.rule || ""));
+}
+
+// Parts 8-9 (H10-H14, tick-by-tick CVD): counts only before each evaluation. Part 9 counts live days from Dec 22.
+function cvdTestCard(c8, c9) {
+  if (!c8 && !c9) return notLive();
+  const row = (k, v) => h("div", { style: "display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px" },
+    h("span", { class: "sub" }, k), h("span", { class: "mono", style: "text-align:right" }, v));
+  const res = (r, k) => h("span", { style: `color:${r[k] === "PASS" ? "var(--teal)" : "var(--coral)"}` }, r[k]);
+  const head = (c, label) => h("div", { style: "margin-top:8px" },
+    h("div", { style: `font-size:15px;font-weight:600;color:${c.results ? "var(--gold)" : "var(--blue)"}` }, `${label}: ${c.results ? "Evaluated" : "Collecting"}`),
+    h("div", { class: "sub", style: "margin:2px 0 4px" }, c.results ? "Evaluated once, by the written rules" :
+      `No results until the evaluation · ${c.days_to_evaluation} trading days to go (at least)`));
+  const out = h("div", {});
+  if (c8) {
+    const n = c8.need || {}, r = c8.results;
+    out.append(head(c8, "Part 8 (from Dec 15)"),
+      row("Live days scored", `${c8.live_days} of ${n.live_days ?? 60}`),
+      row("H10 divergences", `${c8.h10_divergences} on ${c8.h10_days} days (need ${n.h10_divergences ?? 40} on ${n.h10_days ?? 20})`),
+      row("H11 full days (options vs ES)", `${c8.h11_full_days} (need ${n.h11_full_days ?? 40})`),
+      row("H12 absorption events", `${c8.h12_events} on ${c8.h12_days} days (need ${n.h12_events ?? 25} on ${n.h12_days ?? 15})`),
+      ...(r ? [row("H10 divergence → reversal", res(r, "H10")), row("H11 options lead ES", res(r, "H11")), row("H12 absorption → bigger moves", res(r, "H12"))] : []));
+  }
+  if (c9) {
+    const n = c9.need || {}, r = c9.results, bc = c9.big_trade_classification;
+    const pc = v => v === null || v === undefined ? "–" : Math.round(v * 100) + "%";
+    out.append(head(c9, "Part 9 (from Dec 22)"),
+      row("Live days scored", `${c9.live_days} of ${n.live_days ?? 60}`),
+      row("H13 residual absorption events", `${c9.h13_events} on ${c9.h13_days} days (need ${n.h13_events ?? 40} on ${n.h13_days ?? 20})`),
+      row("H14 big-vs-small events", `${c9.h14_events} on ${c9.h14_days} days (need ${n.h14_events ?? 40} on ${n.h14_days ?? 20})`),
+      row("H15 options-flow-ahead events", `${c9.h15_events ?? 0} on ${c9.h15_days ?? 0} days (need ${n.h15_events ?? 40} on ${n.h15_days ?? 20})`),
+      ...(bc ? [row("Big SPY trades: side from", `quote ${pc(bc.quote_rule)} · tick ${pc(bc.tick_test)} · none ${pc(bc.unclassified)}`)] : []),
+      ...(bc && bc.weak ? [h("div", { class: "sub", style: "font-size:12px;color:var(--coral)" }, "Most big trades depend on the tick test: H14 rests on weak classification.")] : []),
+      ...(r ? [row("H13 passive side wins", res(r, "H13")), row("H14 price follows big trades", res(r, "H14")), row("H15 SPX catches up with options flow", res(r, "H15"))] : []));
+  }
+  out.append(h("div", { class: "fread-note", style: "margin-top:8px" },
+    "Holm-corrected over all 16 live tests at evaluation. Rules written down before any live day was scored (docs/preregistration_2026-12.md, Parts 8–9)."));
+  return out;
 }
 
 function regimeMap(cur) {
