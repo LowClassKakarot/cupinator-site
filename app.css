@@ -613,3 +613,55 @@ select.pick.npick:hover,select.pick.ppick:hover{border-color:#5a5a5a}
 #cvd-days tbody tr:hover td{background:var(--hover)}
 #cvd-days tbody tr[aria-current="true"] td{background:var(--sel);color:var(--ink)}
 #cvd-days tbody tr:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* ===== CVD charts (2026-12-23): main chart, "More charts" cards below it, smoother updates ===== */
+.cvd-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:14px 0 8px}
+.cvd-seg{display:inline-flex;width:auto}
+.cvd-seg button{min-height:32px;padding:5px 12px;font-size:12.5px}
+.cvd-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 10px;font-size:12px}
+.cvd-leg{display:inline-flex;align-items:center;gap:6px;color:var(--dim)}
+.cvd-tag{display:inline-flex;align-items:center;font-size:11px;font-weight:600;letter-spacing:.01em;color:var(--ink);border:1px solid var(--line2);
+  border-radius:999px;padding:2px 9px;background:rgba(255,255,255,.03);white-space:nowrap}
+.cvd-chartbox{position:relative;margin-top:4px;transition:opacity .25s var(--ease)}
+.cvd-chartbox svg text{user-select:none}
+.loading .cvd-chartbox{opacity:.4}
+.cvd-tip{position:absolute;top:0;left:0;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s var(--ease),transform .12s var(--ease);
+  background:rgba(14,15,20,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line2);border-radius:10px;
+  padding:9px 11px;font-size:11.5px;line-height:1.55;white-space:nowrap;z-index:3;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.cvd-tip.on{opacity:1;transform:none}
+.cvd-tip.wide{white-space:normal}
+.cvd-tip-h{font-weight:600;margin-bottom:3px}
+.cvd-row{display:flex;justify-content:space-between;gap:16px}.cvd-row span:first-child{color:var(--muted)}
+.cvd-tip-ev{color:var(--muted)}
+.cvd-xh{transition:x .08s linear}
+.cvd-more{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;margin-top:18px;padding:14px 16px;
+  border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.cvd-more-t{font-weight:600;font-size:13.5px}
+.cvd-togs{display:flex;flex-wrap:wrap;gap:8px}
+.cvd-tog{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:7px 16px 7px 12px;border-radius:999px;border:1px solid var(--line2);
+  background:transparent;color:var(--muted);cursor:pointer;font-size:13px;font-weight:500;
+  transition:background .18s var(--ease),color .18s var(--ease),border-color .18s var(--ease),transform .1s}
+.cvd-tog:hover{background:var(--hover);color:var(--ink)}
+.cvd-tog:active{transform:scale(.97)}
+.cvd-tog[aria-pressed="true"]{color:var(--ink);border-color:rgba(122,167,255,.55);background:rgba(122,167,255,.12)}
+.cvd-tog .plus{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--line2);font-size:14px;line-height:1;
+  transition:transform .22s var(--ease),background .18s}
+.cvd-tog[aria-pressed="true"] .plus{transform:rotate(45deg);background:rgba(122,167,255,.35)}
+.cvd-card{margin-top:14px;border:1px solid var(--line2);border-radius:12px;padding:14px 16px 12px;
+  background:linear-gradient(180deg,rgba(122,167,255,.04),rgba(122,167,255,0) 160px),var(--panel2);animation:cvdIn .3s var(--ease);scroll-margin-top:80px}
+@keyframes cvdIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.cvd-card-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}
+.cvd-card-h h3{margin:0 0 2px;font-size:15px;font-weight:600}
+.cvd-card-h .sub{font-size:12px}
+.cvd-x{border:0;background:transparent;color:var(--dim);cursor:pointer;font-size:20px;line-height:1;width:32px;height:32px;border-radius:8px;transition:background .15s,color .15s}
+.cvd-x:hover{background:var(--hover);color:var(--ink)}
+.cvd-explain{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+.cvd-explain summary{font-weight:600;font-size:13px;color:var(--ink)}
+.cvd-explain p{margin:7px 0 0;max-width:78ch}
+.cvd-sec{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.cvd-sec-t{font-weight:600;font-size:13.5px}
+.cvd-tbl tbody tr{transition:background .15s}
+.cvd-tbl tbody tr:hover td{background:var(--hover)}
+#cvd-panel{transition:min-height .2s var(--ease)}
+@media (max-width:700px){.cvd-more{padding:12px}.cvd-togs{width:100%}.cvd-tog{flex:1;justify-content:center}.cvd-card{padding:12px}}
+@media (prefers-reduced-motion:reduce){.cvd-card{animation:none}.cvd-tip,.cvd-tog,.cvd-tog .plus,.cvd-xh{transition:none}}

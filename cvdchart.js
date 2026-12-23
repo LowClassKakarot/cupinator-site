@@ -5,10 +5,8 @@
 // marks are listed under the chart, not coloured on it (engine absorption-check: they don't predict the next move).
 const CVD_TF = { tf: 5 };
 try { const v = Number(localStorage.getItem("cvd_tf")); if ([1, 5, 15].includes(v)) CVD_TF.tf = v; } catch (e) { }
-const CVD_STRIP = { v: "imb" };            // under each CVD: "imb" (imbalance) or "off"
-try { const v = localStorage.getItem("cvd_strip"); if (["imb", "off"].includes(v)) CVD_STRIP.v = v; } catch (e) { }
-const CVD_VIEW = { v: "cvd" };             // which chart: "cvd" (normal CVD) or "decay" (decaying CVD candles)
-try { const v = localStorage.getItem("cvd_view"); if (["cvd", "decay"].includes(v)) CVD_VIEW.v = v; } catch (e) { }
+const CVD_EXTRA = { decay: false, imb: false };   // extra charts open under the main one (decaying CVD, imbalance)
+try { const v = JSON.parse(localStorage.getItem("cvd_extra") || "{}"); CVD_EXTRA.decay = !!v.decay; CVD_EXTRA.imb = !!v.imb; } catch (e) { }
 const UNTESTED = "Untested, not a signal";
 const HALF_LIFE = 10;                         // minutes, decaying CVD (Part 9 display feature)
 const CVD_LINES = [["big", "Big trades", "var(--ink)", ""], ["small", "Small trades", "var(--dim)", "4 3"]];
@@ -128,68 +126,100 @@ function cvdBuckets(c, tf) {
   return out;
 }
 
+// The extra charts open below the main one, each on its own card; which are open is remembered.
+const CVD_EXTRAS = [
+  { key: "decay", name: "Decaying CVD", what: "What decaying CVD is", sub: `recent buying vs selling, fading by half every ${HALF_LIFE} minutes` },
+  { key: "imb", name: "Imbalance", what: "What imbalance is", sub: "how one-sided each candle's trading was, −1 (all selling) to +1 (all buying)" }];
+
+const segBtns = (label, items, cur, pick) => h("div", { class: "seg cvd-seg", role: "group", "aria-label": label },
+  items.map(([v, name]) => h("button", { type: "button", "aria-pressed": String(v === cur), onclick: () => pick(v) }, name)));
+const legItem = (svg, text) => h("span", { class: "cvd-leg" }, svg, text);
+const untestedTag = () => h("span", { class: "cvd-tag" }, UNTESTED);
+
+// Replace a panel's content without the page jumping: hold its height until the new content is in.
+function cvdSwap(el, nodes) {
+  if (!el) return;
+  el.style.minHeight = el.offsetHeight + "px";
+  el.replaceChildren(...nodes);
+  requestAnimationFrame(() => { el.style.minHeight = ""; });
+}
+
 function cvdPanel(c, opts = {}) {
   const head = h("div", { class: "head" }, h("h2", {}, opts.title || "CVD: buying vs selling, trade by trade"),
     h("span", { class: "sub" }, c && c.day ? (opts.past ? new Date(c.day + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" })
       : `${c.day} · as of ${hhmm(c.as_of)} ET`) : "SPY and SPXW 0DTE options"));
   if (!c || !c.times || !c.spx || !c.spx.o) return [head, h("div", { class: "empty", style: "margin-top:10px" },
     opts.empty || "Fills in during the session (9:31 AM–4:00 PM ET). For the last finished day, run:  engine cvd-day")];
-  const seg = h("div", { role: "group", "aria-label": "Candle size", style: "display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden" },
-    [1, 5, 15].map(tf => h("button", { type: "button", "aria-pressed": String(tf === CVD_TF.tf), class: "mono",
-      style: `border:0;padding:5px 10px;font-size:12px;cursor:pointer;color:${tf === CVD_TF.tf ? "var(--ink)" : "var(--muted)"};background:${tf === CVD_TF.tf ? "var(--sel)" : "transparent"}`,
-      onclick: () => { CVD_TF.tf = tf; try { localStorage.setItem("cvd_tf", tf); } catch (e) { }
-        const el = document.getElementById("cvd-panel"); if (el) el.replaceChildren(...cvdPanel(c, opts)); } }, tf + "m")));
+  const redraw = () => cvdSwap(document.getElementById("cvd-panel"), cvdPanel(c, opts));
+  const tf = segBtns("Candle size", [[1, "1m"], [5, "5m"], [15, "15m"]], CVD_TF.tf, v => { CVD_TF.tf = v; store("cvd_tf", v); redraw(); });
   const sw = (col, dash) => svgEl({ width: 22, height: 8, "aria-hidden": "true" }, `<line x1="1" y1="4" x2="21" y2="4" stroke="${col}" stroke-width="2" stroke-dasharray="${dash}" stroke-linecap="round"/>`);
-  const legend = h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:10px 0 4px;font-size:12px", class: "sub" }, seg,
-    h("span", { style: "display:inline-flex;align-items:center;gap:6px" },
-      svgEl({ width: 18, height: 12, "aria-hidden": "true" }, `<rect x="2" y="2" width="5" height="8" rx="1" fill="var(--blue)"/><rect x="11" y="2" width="5" height="8" rx="1" fill="var(--coral)"/>`),
-      CVD_VIEW.v === "decay" ? "Decaying CVD candles: up / down" : "All trades (candles: up / down)"),
-    CVD_VIEW.v === "decay" ? [] : CVD_LINES.map(([k, name, col, dash]) => h("span", { style: "display:inline-flex;align-items:center;gap:6px" }, sw(col, dash),
-      name + (k === "big" ? " (" + [c.es ? `ES ≥ ${c.es_big || 20} contracts` : null, c.spy ? `SPY ≥ ${(c.spy_big / 1000).toFixed(0)}k shares` : null,
-        c.opt ? `options ≥ ${c.opt_big} contracts` : null].filter(Boolean).join(", ") + ")" : ""))),
-    h("span", {}, "▲▼ price and CVD disagree · untested, not a signal"),
-    h("span", { style: "display:inline-flex;align-items:center;gap:6px" },
-      svgEl({ width: 26, height: 12, "aria-hidden": "true" }, `<path d="M6 1 L11 6 L6 11 L1 6 Z" fill="var(--blue)"/><path d="M20 1 L25 6 L20 11 L15 6 Z" fill="var(--coral)"/>`),
-      "Heavy options buying / selling, SPX hasn't followed yet (H15) · untested"));
-  const strip = h("div", { role: "group", "aria-label": "Strip under each CVD", style: "display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden" },
-    [["imb", "Imbalance"], ["off", "Off"]].map(([v, name]) => h("button", { type: "button", "aria-pressed": String(v === CVD_STRIP.v),
-      style: `border:0;padding:5px 10px;font-size:12px;cursor:pointer;color:${v === CVD_STRIP.v ? "var(--ink)" : "var(--muted)"};background:${v === CVD_STRIP.v ? "var(--sel)" : "transparent"}`,
-      onclick: () => { CVD_STRIP.v = v; try { localStorage.setItem("cvd_strip", v); } catch (e) { }
-        const el = document.getElementById("cvd-panel"); if (el) el.replaceChildren(...cvdPanel(c, opts)); } }, name)));
-  const view = h("div", { role: "group", "aria-label": "Which chart", style: "display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden" },
-    [["cvd", "CVD"], ["decay", "Decaying CVD"]].map(([v, name]) => h("button", { type: "button", "aria-pressed": String(v === CVD_VIEW.v),
-      style: `border:0;padding:5px 10px;font-size:12px;cursor:pointer;color:${v === CVD_VIEW.v ? "var(--ink)" : "var(--muted)"};background:${v === CVD_VIEW.v ? "var(--sel)" : "transparent"}`,
-      onclick: () => { CVD_VIEW.v = v; try { localStorage.setItem("cvd_view", v); } catch (e) { }
-        const el = document.getElementById("cvd-panel"); if (el) el.replaceChildren(...cvdPanel(c, opts)); } }, name)));
-  const decay = CVD_VIEW.v === "decay";
-  const extras = h("div", { style: "display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:2px 0 4px;font-size:12px", class: "sub" },
-    h("span", { style: "display:inline-flex;align-items:center;gap:8px" }, "Chart:", view),
-    decay ? h("span", {}, `Decaying CVD: recent buying vs selling, fading by half every ${HALF_LIFE} minutes (explained under the chart)`)
-      : h("span", { style: "display:inline-flex;align-items:center;gap:8px" }, "Strip under each CVD:", strip),
-    h("span", { style: "display:inline-flex;align-items:center;gap:6px" },
-      svgEl({ width: 30, height: 10, "aria-hidden": "true" }, `<rect x="0" y="1" width="9" height="8" rx="1" fill="var(--blue)"/><rect x="10.5" y="1" width="9" height="8" rx="1" fill="var(--coral)"/><rect x="21" y="1" width="9" height="8" rx="1" fill="var(--line2)"/>`),
-      "Top strip: ES, SPY and options CVD all up / all down / mixed (5-min change)"),
-    h("span", { style: "font-weight:600;color:var(--gold)" }, UNTESTED));
-  const box = h("div", { style: "position:relative;margin-top:4px" });
-  const tip = h("div", { class: "mono", style: "position:absolute;top:0;pointer-events:none;display:none;background:var(--panel2);border:1px solid var(--line2);" +
-    "border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.5;white-space:nowrap;z-index:2" });
-  const ev = cvdScan(c);
-  box.append(svgCvd(c, cvdBuckets(c, CVD_TF.tf), tip, ev), tip);
-  const note = h("div", { class: "fread-note", style: "margin-top:8px" },
+  const candles = svgEl({ width: 18, height: 12, "aria-hidden": "true" }, `<rect x="2" y="2" width="5" height="8" rx="1" fill="var(--blue)"/><rect x="11" y="2" width="5" height="8" rx="1" fill="var(--coral)"/>`);
+  const legend = h("div", { class: "cvd-legend" },
+    legItem(candles, "All trades (up / down)"),
+    CVD_LINES.map(([k, name, col, dash]) => legItem(sw(col, dash),
+      name + (k === "big" ? " (" + [c.es ? `ES ≥ ${c.es_big || 20}` : null, c.spy ? `SPY ≥ ${(c.spy_big / 1000).toFixed(0)}k sh` : null,
+        c.opt ? `options ≥ ${c.opt_big}` : null].filter(Boolean).join(", ") + ")" : ""))),
+    legItem(svgEl({ width: 14, height: 12, "aria-hidden": "true" }, `<path d="M7 1 L13 11 L1 11 Z" fill="var(--muted)"/>`), "price and CVD disagree"),
+    legItem(svgEl({ width: 26, height: 12, "aria-hidden": "true" }, `<path d="M6 1 L11 6 L6 11 L1 6 Z" fill="var(--blue)"/><path d="M20 1 L25 6 L20 11 L15 6 Z" fill="var(--coral)"/>`),
+      "heavy options buying / selling, SPX not yet following (H15)"),
+    legItem(svgEl({ width: 30, height: 10, "aria-hidden": "true" }, `<rect x="0" y="1" width="9" height="8" rx="1" fill="var(--blue)"/><rect x="10.5" y="1" width="9" height="8" rx="1" fill="var(--coral)"/><rect x="21" y="1" width="9" height="8" rx="1" fill="var(--line2)"/>`),
+      "top strip: ES, SPY, options all up / down / mixed"),
+    untestedTag());
+  const ev = cvdScan(c), B = cvdBuckets(c, CVD_TF.tf);
+  const main = chartBox(c, B, ev, "cvd");
+  // "More charts": separate from the main chart, each opens its own card further down.
+  const cards = h("div", { class: "cvd-cards" });
+  const togs = CVD_EXTRAS.map(x => h("button", { type: "button", class: "cvd-tog", "aria-pressed": String(!!CVD_EXTRA[x.key]), "aria-controls": "cvd-card-" + x.key,
+    onclick: e => { CVD_EXTRA[x.key] = !CVD_EXTRA[x.key]; store("cvd_extra", JSON.stringify(CVD_EXTRA));
+      e.currentTarget.setAttribute("aria-pressed", String(CVD_EXTRA[x.key])); fillCards(); if (CVD_EXTRA[x.key]) {
+        const card = document.getElementById("cvd-card-" + x.key);
+        if (card) card.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "nearest" }); } } },
+    h("span", { class: "plus", "aria-hidden": "true" }, "+"), x.name));
+  function fillCards() {
+    cards.replaceChildren(...CVD_EXTRAS.filter(x => CVD_EXTRA[x.key]).map(x => h("div", { class: "cvd-card", id: "cvd-card-" + x.key },
+      h("div", { class: "cvd-card-h" }, h("div", {}, h("h3", {}, x.name), h("div", { class: "sub" }, x.sub)),
+        h("div", { style: "display:flex;align-items:center;gap:8px" }, untestedTag(),
+          h("button", { type: "button", class: "cvd-x", "aria-label": "Close " + x.name, onclick: () => {
+            CVD_EXTRA[x.key] = false; store("cvd_extra", JSON.stringify(CVD_EXTRA));
+            togs.find(t => t.getAttribute("aria-controls") === "cvd-card-" + x.key).setAttribute("aria-pressed", "false"); fillCards(); } }, "×"))),
+      chartBox(c, B, ev, x.key),
+      h("details", { class: "cvd-explain", open: "" }, h("summary", {}, x.what), ...(x.key === "decay" ? decayExplain() : imbExplain())))));
+  }
+  fillCards();
+  const more = h("div", { class: "cvd-more" },
+    h("div", {}, h("div", { class: "cvd-more-t" }, "More charts"), h("div", { class: "sub" }, "Open below, same day and candle size")), h("div", { class: "cvd-togs" }, togs));
+  const note = h("div", { class: "fread-note", style: "margin-top:14px" },
     "Each trade is compared with the quote just before it (at the mid: the last price change decides), not guessed from a candle's colour. " +
     "Options count in deltas (contracts × delta × 100, SPX-share equivalents), multi-leg spreads left out. " +
     (opts.past ? cvdSourceNote(c) : "Limits: live SPY condition flags aren't mapped yet, so late or odd-lot SPY prints can't be dropped; options cover the contracts the collector streams (nearest the money). ") +
     `Scan list: "absorption" = a 5-minute CVD change at least ${SCAN.cvdK}× its typical size (the prior hour) while price moved less than half its typical 5-minute move the same way (or the other way). ` +
     (c.note || "Display only, never a buy or sell signal."));
-  return decay ? [head, legend, extras, box, decayExplain(), scanList(c, ev), note] : [head, legend, extras, box, scanList(c, ev), hlrList(c), note];
+  return [head, h("div", { class: "cvd-bar" }, tf), legend, main, more, cards, scanList(c, ev), hlrList(c), note];
+}
+
+function chartBox(c, B, ev, mode) {
+  const box = h("div", { class: "cvd-chartbox" }), tip = h("div", { class: "mono cvd-tip", role: "status" });
+  box.append(svgCvd(c, B, tip, ev, mode), tip);
+  return box;
+}
+
+function imbExplain() {
+  const p = t => h("p", {}, t);
+  return [
+    p("CVD tells you how much more was bought than sold. It doesn't tell you how much traded in total. A CVD rise of 10,000 means " +
+      "something very different if 12,000 traded in that candle (almost all buying) than if 500,000 traded (a near tie)."),
+    p("Imbalance divides the two: the candle's CVD change ÷ everything that traded in it. +1 = every trade was a buy at the ask, " +
+      "−1 = every trade was a sell at the bid, 0 = buying and selling matched. +0.30 means buys beat sells by 30% of the candle's volume."),
+    p("So a tall bar means the trading was one-sided, whatever the size. A short bar in a busy candle means a lot traded but neither side won. " +
+      "Trades at the mid that couldn't be given a side count in the volume, so they pull it toward zero."),
+    p("It is drawn as bars, not candles: it is one number per candle (that candle's buying vs selling), not a running total, so there is no open and close to draw. " +
+      "Bars from 1-minute candles jump around a lot; 5 or 15 minutes are easier to read."),
+    p("Options count in deltas, like their CVD. It has not been tested against what price did next: a display, not a buy or sell signal.")];
 }
 
 function decayExplain() {
-  const p = t => h("p", { style: "margin:6px 0 0" }, t);
-  return h("div", { style: "margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:12.5px;line-height:1.55;max-width:760px" },
-    h("div", { style: "display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline" },
-      h("div", { style: "font-weight:600;font-size:13px" }, "What decaying CVD is"),
-      h("div", { style: "font-size:12px;font-weight:600;color:var(--gold)" }, UNTESTED)),
+  const p = t => h("p", {}, t);
+  return [
     p("Normal CVD keeps a running total from the open: every buy at the ask adds, every sell at the bid subtracts, and nothing is ever forgotten. " +
       "By the afternoon it mostly shows what happened in the morning, so a big push at 10:00 can hide what buyers and sellers are doing now."),
     p(`Decaying CVD lets old trades fade. Each trade counts in full when it happens, then its weight halves every ${HALF_LIFE} minutes: ` +
@@ -198,7 +228,7 @@ function decayExplain() {
     p("It drifts back toward zero on its own when trading goes quiet. So a candle moving toward zero means the recent push is fading, " +
       "not that the other side has taken over. Crossing zero means the recent pressure has actually switched sides."),
     p("Candles: open = the value when the candle starts, close = when it ends (blue if it rose, coral if it fell), wicks = the furthest the trades pushed it inside the candle."),
-    p("It is the same trades as the normal CVD, weighted differently. It has not been tested against what price did next: a display, not a buy or sell signal."));
+    p("It is the same trades as the normal CVD, weighted differently. It has not been tested against what price did next: a display, not a buy or sell signal.")];
 }
 
 function cvdSourceNote(c) {
@@ -210,9 +240,9 @@ function cvdSourceNote(c) {
 function scanList(c, ev) {
   const n = k => ev.filter(e => e.kind === k).length, nd = ev.filter(e => e.kind.startsWith("div")).length,
     ncu = ev.filter(e => e.kind.startsWith("cu_")).length;
-  const wrap = h("div", { style: "margin-top:12px;border-top:1px solid var(--line);padding-top:10px" },
+  const wrap = h("div", { class: "cvd-sec" },
     h("div", { style: "display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline" },
-      h("div", { style: "font-weight:600;font-size:13px" }, "Scan · every minute"),
+      h("div", { class: "cvd-sec-t" }, "Scan · every minute"),
       h("div", { class: "sub", style: "font-size:12px" }, `${ncu} options-flow-ahead (H15) · ${n("buyer")} buyer absorption · ${n("seller")} seller absorption · ${nd} divergences`)),
     h("div", { class: "sub", style: "font-size:12px;margin-top:4px" },
       "◆ Options-flow-ahead (H15): on the 255 past days SPX moved on in the flow's direction a bit more often than not over the next 15 minutes (about 55%; days already looked at). " +
@@ -224,7 +254,7 @@ function scanList(c, ev) {
   const dot = k => h("span", { "aria-hidden": "true", style: `display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;` +
     (k === "cu_up" ? "background:var(--blue);transform:rotate(45deg)" : k === "cu_dn" ? "background:var(--coral);transform:rotate(45deg)" : "background:var(--muted)") });
   wrap.append(h("div", { class: "scroll", style: "max-height:240px;overflow-y:auto;margin-top:6px" },
-    h("table", { style: "width:100%;border-collapse:collapse;font-size:12.5px;min-width:480px" },
+    h("table", { class: "cvd-tbl", style: "width:100%;border-collapse:collapse;font-size:12.5px;min-width:480px" },
       h("tbody", {}, ev.slice().reverse().map(e => h("tr", {},
         h("td", { class: "mono", style: "padding:5px 8px 5px 0;border-bottom:1px solid var(--line);white-space:nowrap" }, c.times[e.i]),
         h("td", { style: "padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap" }, LINE_NAME[e.line]),
@@ -239,64 +269,79 @@ function scanList(c, ev) {
 function hlrList(c) {
   if (!c.spy) return h("span");
   const rows = c.spy_hlr || [];
-  const wrap = h("div", { style: "margin-top:12px;border-top:1px solid var(--line);padding-top:10px" },
+  const wrap = h("div", { class: "cvd-sec" },
     h("div", { style: "display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline" },
-      h("div", { style: "font-weight:600;font-size:13px" }, "Hidden liquidity · SPY price levels"),
-      h("div", { style: "font-size:12px;font-weight:600;color:var(--gold)" }, UNTESTED)),
+      h("div", { class: "cvd-sec-t" }, "Hidden liquidity · SPY price levels"),
+      untestedTag()),
     h("div", { class: "sub", style: "font-size:12px;margin-top:4px" },
       `Shares traded at a price ÷ the largest size ever shown there today. ${c.spy_hlr_levels ?? 0} level${c.spy_hlr_levels === 1 ? "" : "s"} at 3× or more` +
       (c.spy_hlr_levels > rows.length ? ` (top ${rows.length} shown)` : "") + ". Shown sizes are the best bid/offer only, so this overstates hidden size."));
   if (!rows.length) { wrap.append(h("div", { class: "sub", style: "font-size:12px;margin-top:6px" }, c.spy_hlr ? "No level at 3× or more." : "Needs quote sizes (rebuild this day's chart).")); return wrap; }
   const td = (v, right) => h("td", { class: right ? "mono" : "", style: `padding:5px 8px;border-bottom:1px solid var(--line);${right ? "text-align:right;" : ""}white-space:nowrap` }, v);
   const n = v => v.toLocaleString("en-US");
-  wrap.append(h("div", { class: "scroll", style: "margin-top:6px" }, h("table", { style: "width:100%;border-collapse:collapse;font-size:12.5px;min-width:360px" },
+  wrap.append(h("div", { class: "scroll", style: "margin-top:6px" }, h("table", { class: "cvd-tbl", style: "width:100%;border-collapse:collapse;font-size:12.5px;min-width:360px" },
     h("thead", {}, h("tr", {}, ["SPY price", "Shares traded", "Most ever shown", "Ratio"].map((x, i) =>
       h("th", { class: "sub", style: `padding:4px 8px;font-weight:500;font-size:11.5px;text-align:${i ? "right" : "left"}` }, x)))),
     h("tbody", {}, rows.map(r => h("tr", {}, h("td", { class: "mono", style: "padding:5px 8px;border-bottom:1px solid var(--line)" }, r.px.toFixed(2)), td(n(r.vol), true), td(n(r.shown), true), td(r.hlr.toFixed(1) + "×", true)))))));
   return wrap;
 }
 
-const bw2 = slot => Math.max(1, Math.min(10, slot * 0.7));
-function svgCvd(c, B, tip, ev = []) {
+function svgCvd(c, B, tip, ev = [], mode = "cvd") {
   const narrow = window.innerWidth < 700, W = narrow ? 420 : 960, L = narrow ? 50 : 64, R = 8;
   const nAll = Math.ceil(c.times.length / CVD_TF.tf), pw = W - L - R, slot = pw / Math.max(nAll, 1);
   const xp = k => L + (k + 0.5) * slot;
-  const panels = [{ key: "spx", title: "SPX", h: 130, fmt: v => v.toFixed(0) }];
-  const dv = CVD_VIEW.v === "decay", dk = k => dv ? k + "_d" : k, dt = t => dv ? `Decaying ${t} · ${HALF_LIFE}-min half-life` : t;
-  if (c.es && c.es_px) panels.push({ key: "es_px", title: "ES (front month)", h: 110, fmt: v => v.toFixed(0) },
-    { key: dk("es"), title: dt("ES CVD (contracts)"), h: 120, cvd: true, base: "es" });
+  const dv = mode === "decay", iv = mode === "imb", main = mode === "cvd";
+  const dk = k => dv ? k + "_d" : k,
+    dt = t => dv ? `Decaying ${t} · ${HALF_LIFE}-min half-life` : iv ? `${t.replace(/ CVD.*/, "")} imbalance: CVD change ÷ volume` : t;
+  const panels = [{ key: "spx", title: "SPX", h: main ? 130 : 96, fmt: v => v.toFixed(0) }];
+  if (c.es && c.es_px && main) panels.push({ key: "es_px", title: "ES (front month)", h: 110, fmt: v => v.toFixed(0) });
+  if (c.es) panels.push({ key: dk("es"), title: dt("ES CVD (contracts)"), h: 120, cvd: true, base: "es" });
   if (c.spy) panels.push({ key: dk("spy"), title: dt("SPY CVD (shares)"), h: 130, cvd: true, base: "spy" });
   if (c.opt) panels.push({ key: dk("opt"), title: dt("SPXW 0DTE CVD (deltas)"), h: 130, cvd: true, base: "opt" });
-  const GAP = 26, AX = 22, parts = [], SH = 34, SGAP = 18;
-  let y0 = 18;
-  if (B.some(b => b.agree !== null)) {                       // cross-market agreement strip (untested)
+  const GAP = 28, AX = 22, parts = [];
+  let y0 = 20;
+  if (main && B.some(b => b.agree !== null)) {               // cross-market agreement strip (untested)
     parts.push(`<text x="${L}" y="${y0 - 6}" class="cvd-t">ES · SPY · options agree? <tspan class="cvd-u">untested</tspan></text>`);
     B.forEach((b, k) => { if (b.agree === null) return;
       const col = b.agree > 0 ? "var(--blue)" : b.agree < 0 ? "var(--coral)" : "var(--line2)";
-      parts.push(`<rect x="${(L + k * slot + 0.5).toFixed(1)}" y="${y0}" width="${Math.max(0.5, slot - 1).toFixed(1)}" height="8" fill="${col}"/>`); });
+      parts.push(`<rect x="${(L + k * slot + 0.5).toFixed(1)}" y="${y0}" width="${Math.max(0.5, slot - 1).toFixed(1)}" height="8" rx="1" fill="${col}"/>`); });
     y0 += 8 + GAP;
   }
+  const bw = Math.max(1, Math.min(10, slot * 0.7));
   for (const p of panels) {
-    const vals = B.flatMap(b => b[p.key] ? [b[p.key].h, b[p.key].l, p.cvd ? b[p.key].big : null, p.cvd ? b[p.key].small : null] : []).filter(v => v !== null && Number.isFinite(v));
+    if (p.cvd && iv) {                                       // imbalance: bars on a fixed −1..+1 scale (untested)
+      const ys = v => y0 + p.h / 2 - Math.max(-1, Math.min(1, v)) * p.h / 2;
+      parts.push(`<text x="${L}" y="${y0 - 8}" class="cvd-t">${p.title}</text>`);
+      for (const v of [1, 0.5, -0.5, -1])
+        parts.push(`<line x1="${L}" x2="${W - R}" y1="${ys(v).toFixed(1)}" y2="${ys(v).toFixed(1)}" stroke="var(--line)"/>` +
+          `<text x="${L - 6}" y="${(ys(v) + 4).toFixed(1)}" text-anchor="end" class="cvd-a">${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(v % 1 ? 1 : 0)}</text>`);
+      parts.push(`<line x1="${L}" x2="${W - R}" y1="${ys(0).toFixed(1)}" y2="${ys(0).toFixed(1)}" stroke="var(--line2)"/>`,
+        `<text x="${L - 6}" y="${(ys(0) + 4).toFixed(1)}" text-anchor="end" class="cvd-a">0</text>`);
+      B.forEach((b, k) => { const v = b[p.base] ? b[p.base].imb : null; if (v === null || v === undefined || !Number.isFinite(v)) return;
+        const y = ys(v), a = Math.min(y, ys(0)), hh = Math.max(0.5, Math.abs(y - ys(0)));
+        parts.push(`<rect x="${(xp(k) - bw / 2).toFixed(1)}" y="${a.toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="${bw > 4 ? 1.5 : 0}" fill="${v >= 0 ? "var(--blue)" : "var(--coral)"}"/>`); });
+      y0 += p.h + GAP;
+      continue;
+    }
+    const vals = B.flatMap(b => b[p.key] ? [b[p.key].h, b[p.key].l, p.cvd && main ? b[p.key].big : null, p.cvd && main ? b[p.key].small : null] : []).filter(v => v !== null && v !== undefined && Number.isFinite(v));
     let lo = vals.length ? Math.min(...vals) : 0, hi = vals.length ? Math.max(...vals) : 1;
     if (p.cvd) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
     if (hi === lo) { hi += 1; lo -= 1; }
     const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
     const yy = v => y0 + p.h - (v - lo) / (hi - lo) * p.h;
-    parts.push(`<text x="${L}" y="${y0 - 6}" class="cvd-t">${p.title}</text>`);
+    parts.push(`<text x="${L}" y="${y0 - 8}" class="cvd-t">${p.title}</text>`);
     for (const v of [lo + pad, (lo + hi) / 2, hi - pad])
       parts.push(`<line x1="${L}" x2="${W - R}" y1="${yy(v).toFixed(1)}" y2="${yy(v).toFixed(1)}" stroke="var(--line)"/>` +
         `<text x="${L - 6}" y="${(yy(v) + 4).toFixed(1)}" text-anchor="end" class="cvd-a">${p.cvd ? kfmt(v) : p.fmt(v)}</text>`);
     if (p.cvd) parts.push(`<line x1="${L}" x2="${W - R}" y1="${yy(0).toFixed(1)}" y2="${yy(0).toFixed(1)}" stroke="var(--line2)"/>`);
-    const bw = Math.max(1, Math.min(10, slot * 0.7));
     B.forEach((b, k) => {
-      const q = b[p.key]; if (!q || q.o === null || q.c === null) return;
+      const q = b[p.key]; if (!q || q.o === null || q.c === null || q.o === undefined || q.c === undefined) return;
       const up = q.c >= q.o, col = up ? "var(--blue)" : "var(--coral)", x = xp(k);
       if (q.h !== null && q.l !== null) parts.push(`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${yy(q.h).toFixed(1)}" y2="${yy(q.l).toFixed(1)}" stroke="${col}" stroke-width="1"/>`);
       const top = yy(Math.max(q.o, q.c)), bot = yy(Math.min(q.o, q.c));
-      parts.push(`<rect x="${(x - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, bot - top).toFixed(1)}" fill="${col}"/>`);
+      parts.push(`<rect x="${(x - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, bot - top).toFixed(1)}" rx="${bw > 4 ? 1 : 0}" fill="${col}"/>`);
     });
-    if (p.cvd && !dv) for (const [k, , col, dash] of CVD_LINES.slice().reverse()) {
+    if (p.cvd && main) for (const [k, , col, dash] of CVD_LINES.slice().reverse()) {
       let d = "", pen = false;
       B.forEach((b, i) => { const v = b[p.key] ? b[p.key][k] : null; if (v === null || v === undefined) { pen = false; return; }
         d += (pen ? "L" : "M") + xp(i).toFixed(1) + " " + yy(v).toFixed(1); pen = true; });
@@ -321,54 +366,51 @@ function svgCvd(c, B, tip, ev = []) {
         parts.push(`<path d="M${x.toFixed(1)} ${a.toFixed(1)} L${(x - 5).toFixed(1)} ${e.toFixed(1)} L${(x + 5).toFixed(1)} ${e.toFixed(1)} Z" fill="var(--muted)" stroke="var(--panel)" stroke-width="1.5"><title>${c.times[m.i]} ${up ? "price lower, CVD higher" : "price higher, CVD lower"} (untested)</title></path>`);
       }
     }
-    y0 += p.h;
-    if (p.cvd && !dv && CVD_STRIP.v !== "off") {           // imbalance bars (untested)
-      const imb = true, sv = B.map(b => b[p.key] ? b[p.key].imb : null);
-      const fin = sv.filter(v => v !== null && v !== undefined && Number.isFinite(v));
-      if (fin.length) {
-        const top = y0 + SGAP, m = imb ? 1 : Math.max(...fin.map(Math.abs)) || 1, ys = v => top + SH / 2 - v / m * SH / 2;
-        parts.push(`<text x="${L}" y="${top - 5}" class="cvd-s">Imbalance: CVD change ÷ volume (−1 to +1) · <tspan class="cvd-u">untested</tspan></text>`,
-          `<line x1="${L}" x2="${W - R}" y1="${ys(0).toFixed(1)}" y2="${ys(0).toFixed(1)}" stroke="var(--line2)"/>`,
-          `<text x="${L - 6}" y="${(ys(0) + 4).toFixed(1)}" text-anchor="end" class="cvd-a">0</text>`);
-        sv.forEach((v, k) => { if (v === null || v === undefined) return;
-          const y = ys(Math.max(-1, Math.min(1, v))), a = Math.min(y, ys(0)), hh = Math.max(0.5, Math.abs(y - ys(0)));
-          parts.push(`<rect x="${(xp(k) - bw2(slot) / 2).toFixed(1)}" y="${a.toFixed(1)}" width="${bw2(slot).toFixed(1)}" height="${hh.toFixed(1)}" fill="${v >= 0 ? "var(--blue)" : "var(--coral)"}"/>`); });
-        y0 += SGAP + SH;
-      }
-    }
-    y0 += GAP;
+    y0 += p.h + GAP;
   }
   const H = y0 - GAP + AX, step = (narrow ? 120 : 60) / CVD_TF.tf;
   for (let k = 0; k < nAll; k += step) parts.push(`<text x="${xp(k).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="cvd-a">${c.times[k * CVD_TF.tf]}</text>`);
-  parts.push(`<line id="cvd-x" x1="0" x2="0" y1="12" y2="${H - AX}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3" visibility="hidden"/>`);
-  const svg = svgEl({ viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${dv ? "Decaying CVD" : "CVD"} chart, ${CVD_TF.tf}-minute candles: ` + panels.map(p => p.title).join(", "),
+  parts.push(`<rect class="cvd-xh" x="0" y="12" width="${Math.max(1, slot).toFixed(1)}" height="${H - AX - 12}" fill="var(--ink)" opacity="0" rx="2"/>`);
+  const label = dv ? "Decaying CVD" : iv ? "Imbalance" : "CVD";
+  const svg = svgEl({ viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${label} chart, ${CVD_TF.tf}-minute candles: ` + panels.map(p => p.title).join(", "),
     style: "width:100%;height:auto;display:block;touch-action:pan-y" },
-    `<style>.cvd-t{fill:var(--muted);font:600 12px var(--sans)}.cvd-s{fill:var(--muted);font:11px var(--sans)}.cvd-u{fill:var(--gold);font-weight:600}.cvd-a{fill:var(--faint);font:10.5px var(--mono)}</style>` + parts.join(""));
-  const move = ev => {
-    if (!B.length) return;
-    const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) * W / r.width;
-    const k = Math.max(0, Math.min(B.length - 1, Math.floor((x - L) / slot))), b = B[k];
-    const ln = svg.querySelector("#cvd-x"); ln.setAttribute("x1", xp(k)); ln.setAttribute("x2", xp(k)); ln.setAttribute("visibility", "visible");
-    const row = (lab, v) => `<div style="display:flex;justify-content:space-between;gap:14px"><span style="color:var(--muted)">${lab}</span><span>${v}</span></div>`;
-    const chg = q => q && q.o !== null && q.c !== null ? ` (${kfmt(q.c - q.o)})` : "";
-    let t = `<div style="font-weight:600;margin-bottom:2px">${b.t0}${b.t1 !== b.t0 ? "–" + b.t1 : ""} ET</div>`;
-    for (const [key, lab] of [["spx", "SPX"], ["es_px", "ES"]]) if (b[key] && b[key].c !== null)
+    `<style>.cvd-t{fill:var(--muted);font:600 12px var(--sans)}.cvd-u{fill:var(--gold);font-weight:600}.cvd-a{fill:var(--faint);font:10.5px var(--mono)}</style>` + parts.join(""));
+  const xh = svg.querySelector(".cvd-xh");
+  let raf = 0, last = -1;
+  const show = (k, r, cy) => {
+    const b = B[k];
+    xh.setAttribute("x", (L + k * slot).toFixed(1)); xh.setAttribute("opacity", ".07");
+    const place = () => { if (!narrow) tip.style.top = Math.max(0, Math.min(r.height - tip.offsetHeight, cy - r.top - tip.offsetHeight / 2)) + "px"; };
+    if (k === last) { place(); return; } last = k;
+    const row = (lab, v) => `<div class="cvd-row"><span>${lab}</span><span>${v}</span></div>`;
+    const chg = q => q && q.o !== null && q.c !== null && q.o !== undefined ? ` (${kfmt(q.c - q.o)})` : "";
+    let t = `<div class="cvd-tip-h">${b.t0}${b.t1 !== b.t0 ? "–" + b.t1 : ""} ET</div>`;
+    for (const [key, lab] of [["spx", "SPX"], ["es_px", "ES"]]) if (b[key] && b[key].c !== null && (main || key === "spx"))
       t += row(`${lab} O / H / L / C`, [b[key].o, b[key].h, b[key].l, b[key].c].map(v => v === null ? "–" : v.toFixed(2)).join(" / "));
-    for (const [key, lab] of [["es", "ES"], ["spy", "SPY"], ["opt", "Options"]]) if (b[key])
-      t += row(`${lab} CVD`, kfmt(b[key].c) + chg(b[key])) + row(`${lab} big / small`, `${kfmt(b[key].big)} / ${kfmt(b[key].small)}`) +
-        (dv && b[key + "_d"] ? row(`${lab} decaying CVD`, kfmt(b[key + "_d"].c) + chg(b[key + "_d"])) : "") +
-        (b[key].imb !== null && b[key].imb !== undefined ? row(`${lab} imbalance`, (b[key].imb >= 0 ? "+" : "−") + Math.abs(b[key].imb).toFixed(2)) : "");
-    if (b.agree !== null) t += row("CVDs agree? (untested)", b.agree > 0 ? "all up" : b.agree < 0 ? "all down" : "mixed");
-    for (const e of ev.filter(e => e.i >= b.j && e.i <= b.e))
-      t += `<div style="color:var(--muted)">${c.times[e.i]} ${LINE_NAME[e.line]}: ${EV_TEXT[e.kind]} (untested)</div>`;
-    tip.innerHTML = t; tip.style.display = "block";
+    for (const [key, lab] of [["es", "ES"], ["spy", "SPY"], ["opt", "Options"]]) if (b[key]) {
+      if (main) t += row(`${lab} CVD`, kfmt(b[key].c) + chg(b[key])) + row(`${lab} big / small`, `${kfmt(b[key].big)} / ${kfmt(b[key].small)}`);
+      if (dv && b[key + "_d"]) t += row(`${lab} decaying CVD`, kfmt(b[key + "_d"].c) + chg(b[key + "_d"]));
+      if (iv) t += row(`${lab} imbalance`, b[key].imb === null || b[key].imb === undefined ? "–" : (b[key].imb >= 0 ? "+" : "−") + Math.abs(b[key].imb).toFixed(2));
+    }
+    if (main && b.agree !== null) t += row("CVDs agree? (untested)", b.agree > 0 ? "all up" : b.agree < 0 ? "all down" : "mixed");
+    if (main) for (const e of ev.filter(e => e.i >= b.j && e.i <= b.e))
+      t += `<div class="cvd-tip-ev">${c.times[e.i]} ${LINE_NAME[e.line]}: ${EV_TEXT[e.kind]} (untested)</div>`;
+    tip.innerHTML = t; tip.classList.add("on");
     const px = xp(k) / W * r.width, tw = tip.offsetWidth;
-    if (narrow) { tip.style.left = "0"; tip.style.right = "0"; tip.style.whiteSpace = "normal"; tip.style.top = (r.height + 6) + "px"; }
-    else tip.style.left = Math.max(0, Math.min(r.width - tw, px + 14 + tw > r.width ? px - tw - 14 : px + 14)) + "px";
+    if (narrow) { tip.style.left = "0"; tip.style.right = "0"; tip.style.top = (r.height + 6) + "px"; tip.classList.add("wide"); }
+    else { tip.style.left = Math.max(0, Math.min(r.width - tw, px + 14 + tw > r.width ? px - tw - 14 : px + 14)) + "px"; place(); }
+  };
+  const move = e => {
+    if (!B.length) return;
+    const cx = e.clientX, cy = e.clientY;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {                       // at most one update per frame: smooth on slow PCs and phones
+      const r = svg.getBoundingClientRect(), x = (cx - r.left) * W / r.width;
+      show(Math.max(0, Math.min(B.length - 1, Math.floor((x - L) / slot))), r, cy);
+    });
   };
   svg.addEventListener("pointermove", move);
   svg.addEventListener("pointerdown", move);
-  svg.addEventListener("pointerleave", () => { tip.style.display = "none"; svg.querySelector("#cvd-x").setAttribute("visibility", "hidden"); });
+  svg.addEventListener("pointerleave", () => { cancelAnimationFrame(raf); last = -1; tip.classList.remove("on"); xh.setAttribute("opacity", "0"); });
   return svg;
 }
-

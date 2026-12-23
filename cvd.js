@@ -16,13 +16,16 @@ async function openDay(day) {
   CB.day = day; store("cvd_day", day);
   history.replaceState(null, "", "#" + day);
   const el = document.getElementById("cvd-panel");
-  if (el) el.replaceChildren(h("div", { class: "empty", style: "margin-top:10px" }, "Loading " + day + " …"));
+  if (el) {                                          // keep the old chart on screen, dimmed, until the new day is in
+    if (el.querySelector(".cvd-chartbox")) el.classList.add("loading");
+    else el.replaceChildren(h("div", { class: "empty", style: "margin-top:10px" }, "Loading " + day + " …"));
+  }
   const c = await getJSON("/api/cvd/day?day=" + day);
   CB.chart = c && !c.error ? c : null;
   if (CB.day !== day) return;                       // another day was picked meanwhile
   renderPicker();
-  if (el) el.replaceChildren(...cvdPanel(CB.chart, { past: true, title: "CVD · " + day,
-    empty: c && c.error ? c.error : "No chart for this day." }));
+  if (el) { cvdSwap(el, cvdPanel(CB.chart, { past: true, title: "CVD · " + day,
+    empty: c && c.error ? c.error : "No chart for this day." })); el.classList.remove("loading"); }
   document.querySelectorAll("#cvd-days tr[data-day]").forEach(tr => tr.setAttribute("aria-current", tr.dataset.day === day ? "true" : "false"));
 }
 

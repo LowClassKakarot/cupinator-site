@@ -238,7 +238,7 @@ const lab2 = t => h("div", { class: "mono", style: "font-size:11px;color:var(--d
 setInterval(async () => {
   const el = document.getElementById("cvd-panel"); if (!el || document.hidden) return;
   const d = await getJSON("/api/regime"); if (!d || d.error) return;
-  el.replaceChildren(...cvdPanel((d.live || {}).cvd));
+  cvdSwap(el, cvdPanel((d.live || {}).cvd));                 // open extra charts stay open, no jump
 }, 60000);
 
 load();

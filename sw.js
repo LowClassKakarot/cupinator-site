@@ -1,7 +1,7 @@
 // Cupinator app helper (hosted site only). Lets Android install the site as an app and open it without a
 // connection. Pages and files always come fresh from the site when online; the saved copy is only used offline.
 // The locked data files (on raw.githubusercontent.com) are never stored here.
-const CACHE = "cup-f85db0659e";
+const CACHE = "cup-03e60de4be";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
