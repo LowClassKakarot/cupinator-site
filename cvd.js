@@ -13,6 +13,7 @@ async function load() {
 }
 
 async function openDay(day) {
+  if (CB.day !== day) CVD_VIEW.v = null;               // a new day opens zoomed out
   CB.day = day; store("cvd_day", day);
   history.replaceState(null, "", "#" + day);
   const el = document.getElementById("cvd-panel");

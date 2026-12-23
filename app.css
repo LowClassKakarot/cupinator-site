@@ -470,7 +470,7 @@ body:not(.ready) .wrap>*:nth-child(4){animation-delay:.12s}body:not(.ready) .wra
 nav.tabbar{display:none}
 @media (max-width:640px){
   nav.pages{display:none}
-  nav.tabbar{display:grid;grid-template-columns:repeat(8,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;
+  nav.tabbar{display:grid;grid-template-columns:repeat(9,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(12,13,21,.92);border-top:1px solid rgba(160,150,255,.12);
     -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
   nav.tabbar a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;border-radius:10px;color:var(--faint);
@@ -671,3 +671,18 @@ select.pick.npick:hover,select.pick.ppick:hover{border-color:#5a5a5a}
 #cvd-panel .cvd-card,#cvd-panel .cvd-more{background:#000}
 #cvd-panel .cvd-tog[aria-pressed="true"]{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.08)}
 #cvd-panel .cvd-tog[aria-pressed="true"] .plus{background:rgba(255,255,255,.22)}
+.cvd-scale{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px;font-size:11.5px;color:var(--dim)}
+.cvd-scale .bar{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--cvd-dn),rgba(0,0,0,0) 50%,var(--cvd-up))}
+#charm-picker,#charm-panel,#charm-read,#charm-about{--panel:#000;--panel2:#000;background:#000;border-color:rgba(255,255,255,.09)}
+#charm-panel{transition:opacity .25s var(--ease)}#charm-panel.loading{opacity:.45}
+.charm-read{margin:10px 0 0;padding-left:18px;font-size:13.5px;line-height:1.65;max-width:90ch}
+.charm-read li{margin:3px 0}.charm-read li::marker{color:var(--faint)}
+#charm-about .cvd-explain{margin-top:0;border-top:0;padding-top:0}
+.cvd-zbar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;margin-top:4px}
+.cvd-zhint{font-size:11.5px;color:var(--faint);transition:opacity .2s var(--ease)}
+.cvd-zbar.zoomed .cvd-zhint{opacity:0}
+.cvd-zreset{font:500 12px var(--sans);color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line2);border-radius:999px;
+  padding:5px 12px;cursor:pointer;opacity:0;transform:scale(.92);pointer-events:none;transition:opacity .18s var(--ease),transform .18s var(--ease)}
+.cvd-zbar.zoomed .cvd-zreset{opacity:1;transform:none;pointer-events:auto}
+.cvd-zreset:active{background:rgba(255,255,255,.14)}
+@media (prefers-reduced-motion:reduce){.cvd-zreset,.cvd-zhint{transition:none}}
