@@ -113,7 +113,14 @@ function lockSite() { try { sessionStorage.removeItem("cupsite.key"); localStora
 const pct = (v, d = 1) => v === null || v === undefined ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
 const num = (v, d = 2) => v === null || v === undefined ? "–" : Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signCls = v => v > 0 ? "pos" : v < 0 ? "neg" : "";
-const hhmm = iso => iso ? iso.slice(11, 16) : "–";
+// Times are shown New York, 12-hour ("1:45 PM"). Data keeps 24-hour "HH:MM" strings; only the display changes.
+const t12 = s => { if (!s) return "–"; const [H, M] = String(s).split(":").map(Number);
+  return Number.isFinite(H) && Number.isFinite(M) ? `${H % 12 || 12}:${String(M).padStart(2, "0")} ${H < 12 ? "AM" : "PM"}` : String(s); };
+const t12r = (a, b) => { if (!b || a === b) return t12(a);            // a range: "1:30–1:34 PM", or "11:55 AM–12:05 PM"
+  const x = t12(a), y = t12(b); return x.slice(-2) === y.slice(-2) ? x.slice(0, -3) + "–" + y : x + "–" + y; };
+const hhmm = iso => { if (!iso) return "–";
+  if (/(Z|[+-]\d\d:?\d\d)$/.test(iso)) { const d = new Date(iso); if (!isNaN(d)) return d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }); }
+  return t12(iso.slice(11, 16)); };
 addEventListener("load", () => setTimeout(() => document.body.classList.add("ready"), 900));   // first-draw fade only
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 function store(key, val) {           // per-viewer conveniences only (a remembered tab); never required

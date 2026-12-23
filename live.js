@@ -53,7 +53,7 @@ function render() {
   const meta = [
     h("span", {}, h("span", { style: `color:${d.market_open ? "var(--teal)" : "var(--faint)"}` }, "● "),
       d.market_open ? "Market open" : "Market closed"),
-    h("span", {}, d.now ? d.now.slice(11, 19) + " ET" : ""),
+    h("span", {}, d.now ? new Date(d.now).toLocaleTimeString("en-US", { timeZone: "America/New_York" }) + " ET" : ""),
     h("span", {}, d.last_scan ? `Last scan ${hhmm(d.last_scan)} · ${age < 120 ? age + "s" : Math.round(age / 60) + " min"} ago` : "No scan yet"),
     h("span", {}, `${(d.tickers || []).length} tickers`),
     h("span", {}, "Read-only · never places orders"),

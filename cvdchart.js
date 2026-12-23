@@ -261,7 +261,7 @@ function scanList(c, ev) {
   wrap.append(h("div", { class: "scroll", style: "max-height:240px;overflow-y:auto;margin-top:6px" },
     h("table", { class: "cvd-tbl", style: "width:100%;border-collapse:collapse;font-size:12.5px;min-width:480px" },
       h("tbody", {}, ev.slice().reverse().map(e => h("tr", {},
-        h("td", { class: "mono", style: "padding:5px 8px 5px 0;border-bottom:1px solid var(--line);white-space:nowrap" }, c.times[e.i]),
+        h("td", { class: "mono", style: "padding:5px 8px 5px 0;border-bottom:1px solid var(--line);white-space:nowrap" }, t12(c.times[e.i])),
         h("td", { style: "padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap" }, LINE_NAME[e.line]),
         h("td", { style: "padding:5px 8px;border-bottom:1px solid var(--line)" }, dot(e.kind), EV_TEXT[e.kind]),
         h("td", { class: "mono", style: "padding:5px 0 5px 8px;border-bottom:1px solid var(--line);text-align:right;color:var(--muted);white-space:nowrap" },
@@ -405,7 +405,7 @@ function svgCvd(c, B, tip, ev = [], mode = "cvd", zbar = null) {
           const k = Math.floor(m.i / tf), b = B[k]; if (k < k0 || k > k1 || !b || !b[p.key] || seen.has(k + ":" + m.dir)) continue;
           seen.add(k + ":" + m.dir);
           const q = b[p.key], up = m.dir > 0, x = xp(k), y = up ? yy(q.l ?? q.c) + 11 : yy(q.h ?? q.c) - 11;
-          clipped.push(`<path d="M${f1(x)} ${f1(y - 6)} L${f1(x + 6)} ${f1(y)} L${f1(x)} ${f1(y + 6)} L${f1(x - 6)} ${f1(y)} Z" fill="${up ? "var(--cvd-up)" : "var(--cvd-dn)"}" stroke="var(--panel)" stroke-width="1.5"><title>${c.times[m.i]} heavy options ${up ? "buying" : "selling"}, SPX hasn't followed yet (H15, untested)</title></path>`);
+          clipped.push(`<path d="M${f1(x)} ${f1(y - 6)} L${f1(x + 6)} ${f1(y)} L${f1(x)} ${f1(y + 6)} L${f1(x - 6)} ${f1(y)} Z" fill="${up ? "var(--cvd-up)" : "var(--cvd-dn)"}" stroke="var(--panel)" stroke-width="1.5"><title>${t12(c.times[m.i])} heavy options ${up ? "buying" : "selling"}, SPX hasn't followed yet (H15, untested)</title></path>`);
         }
       }
       if (p.cvd) {
@@ -415,7 +415,7 @@ function svgCvd(c, B, tip, ev = [], mode = "cvd", zbar = null) {
           seen.add(k + ":" + m.dir);
           const x = xp(k), up = m.dir > 0, y = up ? yy(b[p.key].l) : yy(b[p.key].h);
           const a2 = up ? y + 4 : y - 4, e = up ? y + 12 : y - 12;
-          clipped.push(`<path d="M${f1(x)} ${f1(a2)} L${f1(x - 5)} ${f1(e)} L${f1(x + 5)} ${f1(e)} Z" fill="var(--muted)" stroke="var(--panel)" stroke-width="1.5"><title>${c.times[m.i]} ${up ? "price lower, CVD higher" : "price higher, CVD lower"} (untested)</title></path>`);
+          clipped.push(`<path d="M${f1(x)} ${f1(a2)} L${f1(x - 5)} ${f1(e)} L${f1(x + 5)} ${f1(e)} Z" fill="var(--muted)" stroke="var(--panel)" stroke-width="1.5"><title>${t12(c.times[m.i])} ${up ? "price lower, CVD higher" : "price higher, CVD lower"} (untested)</title></path>`);
         }
       }
     }
@@ -427,7 +427,7 @@ function svgCvd(c, B, tip, ev = [], mode = "cvd", zbar = null) {
       if (m >= c.times.length) break;
       const x = L + (m / tf - a) * slot;
       if (x < L + 14 || x > W - R - 14) continue;
-      parts.push(`<text x="${f1(x)}" y="${H - 6}" text-anchor="middle" class="cvd-a">${c.times[m]}</text>`);
+      parts.push(`<text x="${f1(x)}" y="${H - 6}" text-anchor="middle" class="cvd-a">${t12(c.times[m]).replace(/:00 /, " ")}</text>`);
     }
     svg.innerHTML = STYLE + parts.join("") + `<g clip-path="url(#${clip})">${clipped.join("")}` +
       `<rect class="cvd-xh" x="0" y="12" width="${f1(Math.max(1, slot))}" height="${H - AX - 12}" fill="var(--ink)" opacity="0" rx="2"/></g>`;
@@ -447,7 +447,7 @@ function svgCvd(c, B, tip, ev = [], mode = "cvd", zbar = null) {
     xh.setAttribute("x", f1(L + (k - a) * slot)); xh.setAttribute("width", f1(Math.max(1, slot))); xh.setAttribute("opacity", ".07");
     const row = (lab, v) => `<div class="cvd-row"><span>${lab}</span><span>${v}</span></div>`;
     const chg = q => q && q.o !== null && q.c !== null && q.o !== undefined ? ` (${kfmt(q.c - q.o)})` : "";
-    let t = `<div class="cvd-tip-h">${b.t0}${b.t1 !== b.t0 ? "–" + b.t1 : ""} ET</div>`;
+    let t = `<div class="cvd-tip-h">${t12r(b.t0, b.t1)} ET</div>`;
     for (const [key, lab] of [["spx", "SPX"], ["es_px", "ES"]]) if (b[key] && b[key].c !== null && (main || key === "spx"))
       t += row(`${lab} O / H / L / C`, [b[key].o, b[key].h, b[key].l, b[key].c].map(v => v === null ? "–" : v.toFixed(2)).join(" / "));
     for (const [key, lab] of [["es", "ES"], ["spy", "SPY"], ["opt", "Options"]]) if (b[key]) {
@@ -457,7 +457,7 @@ function svgCvd(c, B, tip, ev = [], mode = "cvd", zbar = null) {
     }
     if (main && b.agree !== null) t += row("CVDs agree? (untested)", b.agree > 0 ? "all up" : b.agree < 0 ? "all down" : "mixed");
     if (main) for (const e of ev.filter(e => e.i >= b.j && e.i <= b.e))
-      t += `<div class="cvd-tip-ev">${c.times[e.i]} ${LINE_NAME[e.line]}: ${EV_TEXT[e.kind]} (untested)</div>`;
+      t += `<div class="cvd-tip-ev">${t12(c.times[e.i])} ${LINE_NAME[e.line]}: ${EV_TEXT[e.kind]} (untested)</div>`;
     tip.innerHTML = t; tip.classList.add("on");
     const px = xp(k) / W * r.width, tw = tip.offsetWidth;
     if (narrow) { tip.style.left = "0"; tip.style.right = "0"; tip.style.top = (r.height + 6) + "px"; tip.classList.add("wide"); }
@@ -639,9 +639,9 @@ function svgCharm(c, m, tip, onCol) {
     d += (pen ? "L" : "M") + xm(i).toFixed(1) + " " + yl(v).toFixed(1); pen = true; });
   parts.push(`<path d="${d}" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round" opacity=".55"/><path d="${d}" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>`);
   const H = T + H0 + AX, tstep = narrow ? 120 : 60;
-  for (let i = 0; i < nMin; i += tstep) parts.push(`<text x="${xm(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="cvd-a">${c.times[i]}</text>`);
+  for (let i = 0; i < nMin; i += tstep) parts.push(`<text x="${xm(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="cvd-a">${t12(c.times[i]).replace(/:00 /, " ")}</text>`);
   parts.push(`<rect class="cvd-hc" x="0" y="0" width="${cw.toFixed(1)}" height="${cellH.toFixed(1)}" fill="none" stroke="#fff" stroke-width="1.2" opacity="0"/>`);
-  const svg = svgEl({ viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Charm map: dealer buying or selling over the next 30 minutes by SPX level and time, ${m.times[0]} to ${m.times[m.times.length - 1]}`,
+  const svg = svgEl({ viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Charm map: dealer buying or selling over the next 30 minutes by SPX level and time, ${t12(m.times[0])} to ${t12(m.times[m.times.length - 1])}`,
     style: "width:100%;height:auto;display:block;touch-action:pan-y" },
     `<style>.cvd-a{fill:var(--faint);font:10.5px var(--mono)}</style>` + parts.join(""));
   const hc = svg.querySelector(".cvd-hc");
@@ -658,7 +658,7 @@ function svgCharm(c, m, tip, onCol) {
       const v = m.flow[j][rI], i = m.i[j], spx = sc[i];
       hc.setAttribute("x", (L + (i - 4) / nMin * pw).toFixed(1)); hc.setAttribute("y", (yl(lv[rI]) - cellH / 2).toFixed(1)); hc.setAttribute("opacity", ".9");
       const row = (a, b) => `<div class="cvd-row"><span>${a}</span><span>${b}</span></div>`;
-      tip.innerHTML = `<div class="cvd-tip-h">${c.times[i - 4] || ""}–${m.times[j]} ET · SPX ${lv[rI].toFixed(0)}</div>` +
+      tip.innerHTML = `<div class="cvd-tip-h">${t12r(c.times[i - 4] || m.times[j], m.times[j])} ET · SPX ${lv[rI].toFixed(0)}</div>` +
         row("dealers, next 30 min", v === null || v === undefined ? "–" : (v > 0 ? "buy " : v < 0 ? "sell " : "") + mfmt(v).replace(/^[+−]/, "")) +
         row("SPX was", spx === null || spx === undefined ? "–" : spx.toFixed(2)) +
         `<div class="cvd-tip-ev">if SPX were at ${lv[rI].toFixed(0)} then · untested</div>`;

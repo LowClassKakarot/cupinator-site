@@ -75,7 +75,7 @@ const clampView = () => {
   a = Math.min(SPAN + RM(w) - w, Math.max(0, a)); F.view = [a, a + w];
 };
 function tstep(span) { return [5, 10, 15, 30, 60, 120].find(st => span / st <= 7) || 120; }
-const hm = m => { const t = MIN0 + Math.round(m); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+const hm = m => { const t = MIN0 + Math.round(m); return t12(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`); };
 
 // Only charts on screen are redrawn while dragging, zooming or hovering; one scrolled away catches up when it comes back.
 const IO = "IntersectionObserver" in window ? new IntersectionObserver(es => {
@@ -198,7 +198,7 @@ function rangeBar(t, price) {
   const spark = s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "rb-spark", "aria-hidden": "true" },
     s("path", { d, fill: "none", stroke: "#8b8fa8", "stroke-width": 1.2, "vector-effect": "non-scaling-stroke" }));
   const win = h("div", { class: "rb-win" }, h("i", { class: "rb-h", "data-e": "l" }), h("i", { class: "rb-h", "data-e": "r" }));
-  const labels = h("div", { class: "rb-t" }, ["9:30", "11:00", "12:30", "14:00", "16:00"].map(x => h("span", {}, x)));
+  const labels = h("div", { class: "rb-t" }, ["9:30", "11:00", "12:30", "2:00", "4:00"].map(x => h("span", {}, x)));
   const bar = h("div", { class: "rangebar", id: "rangebar", tabindex: "0", role: "slider", "aria-label": "Part of the day on the charts",
     "aria-valuemin": "0", "aria-valuemax": String(SPAN) }, spark, win);
   let drag = null;
@@ -420,7 +420,7 @@ function drawHover(id) {
     if (hv) {
       const cx = x(hv.m0 + bk / 2);
       svg.append(s("line", { x1: cx, x2: cx, y1: T, y2: T + ph, stroke: "#8b8fa8", "stroke-width": 1, "stroke-dasharray": "4 4", opacity: 0.7 }));
-      const tl = hv.bk > 1 ? `${hv.t}–${tOf(Math.min(SPAN, hv.m0 + hv.bk))}` : hv.t, tw = tl.length * 6.4 + 12;
+      const tl = hv.bk > 1 ? t12r(hv.t, tOf(Math.min(SPAN, hv.m0 + hv.bk))) : t12(hv.t), tw = tl.length * 6.4 + 12;
       svg.append(s("rect", { x: Math.min(L + pw - tw, Math.max(L, cx - tw / 2)), y: T + ph + 3, width: tw, height: 16, rx: 4, fill: "#2b2d3d" }),
         s("text", { x: Math.min(L + pw - tw, Math.max(L, cx - tw / 2)) + tw / 2, y: T + ph + 15, "text-anchor": "middle", class: "ftag", fill: "#e6e9f5" }, tl));
     }
@@ -435,7 +435,7 @@ function drawHover(id) {
       const wl = (o.walls || []).map(w => { let v = null; w.t.forEach((tt, j) => { if (tt <= o.t[k.i] && w.v[j] !== null && w.v[j] !== undefined) v = w.v[j]; });
         return v === null ? null : `${w.scope === "all" ? "all " : ""}${w.side === "call" ? "CW" : "PW"} ${num(v, v % 1 ? 1 : 0)}`; }).filter(Boolean);
       kids.push(h("div", { class: "fohlc mono" },
-        h("span", { class: "dim" }, `${k.t}${k.bk > 1 ? ` · ${k.bk}m` : ""}`),
+        h("span", { class: "dim" }, `${t12(k.t)}${k.bk > 1 ? ` · ${k.bk}m` : ""}`),
         ...[["O", k.o], ["H", k.h], ["L", k.l], ["C", k.c]].map(([n, v]) => h("span", n === "C" ? {} : { class: "fo" }, h("b", {}, n), h("em", { style: `color:${col}` }, num(v, 2)))),
         h("em", { style: `color:${col}` }, `${ch >= 0 ? "+" : "−"}${num(Math.abs(ch), 2)}`),
         wl.length ? h("span", { class: "dim fwalls" }, wl.join(" · ")) : null,
@@ -879,13 +879,13 @@ function quickReplay() {
   const b = (txt, dm, label) => h("button", { onclick: () => setCut(val + dm), "aria-label": label, disabled: (dm > 0 ? val >= SPAN : val <= 15) ? "" : null }, txt);
   return h("div", { class: "qreplay", role: "group", "aria-label": "Step the replay" },
     b("+15", 15, "15 minutes later"), b("+5", 5, "5 minutes later"),
-    h("span", { class: "mono" }, F.cut === null ? "end" : tOf(F.cut)),
+    h("span", { class: "mono" }, F.cut === null ? "end" : t12(tOf(F.cut))),
     b("−5", -5, "5 minutes earlier"), b("−15", -15, "15 minutes earlier"));
 }
 // Desktop: the same replay controls inside the bar that stays pinned above the charts, so they're always in reach.
 function pinnedReplay() {
   const val = F.cut === null ? SPAN : F.cut;
-  const lab = h("span", { class: "mono rt" }, F.cut === null ? "Full day" : `${tOf(F.cut)} ET`);
+  const lab = h("span", { class: "mono rt" }, F.cut === null ? "Full day" : `${t12(tOf(F.cut))} ET`);
   const b = (txt, dm, label) => h("button", { class: "btn", onclick: () => setCut(val + dm), "aria-label": label, disabled: (dm > 0 ? val >= SPAN : val <= 15) ? "" : null }, txt);
   const slider = h("input", { type: "range", min: 15, max: SPAN, step: 5, value: val, class: "replay", "aria-label": "Replay to time",
     oninput: e => { lab.textContent = +e.target.value >= SPAN ? "Full day" : `${tOf(+e.target.value)} ET`; }, onchange: e => setCut(+e.target.value) });
@@ -982,7 +982,7 @@ function render() {
       seg("Confluence ticker", G.confluence.filter(n => names.includes(n)).map(n => [n, n]), F.ticker, pickT)) : null,
     hasZero ? seg("Expirations", (wide() ? [["zero", "0DTE only"], ["all", "All expirations"]] : [["zero", "0DTE"], ["all", "All exp"]]), sc, id => { F.scope = id; store("cup.flow.s", id); render(); }) : null,
     zoomButtons("Zoom the charts", f => zoomTo(f, F.hover ? (F.hover.m - F.view[0]) / (F.view[1] - F.view[0]) : 1), resetView),
-    h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 09:30 ET · ${v.source}`,
+    h("div", { class: "showing" }, `${F.ticker} · ${SCOPE[sc]}${hasZero ? "" : " (no 0DTE flow for this ticker)"} · running totals since 9:30 AM ET · ${v.source}`,
       h("span", { class: "zhint" }, " · drag the chart any way to move it · drag the price numbers to stretch · scroll or pinch to zoom · double-click to reset")),
     F.past ? pinnedReplay() : null));
   const conf = () => confluenceBox(d, G);              // a fresh copy for each chart header

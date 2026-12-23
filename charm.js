@@ -87,9 +87,9 @@ function charmRead(c, j) {
   }
   const first = m.flow[0].filter(v => v !== null).map(Math.abs), f0 = first.length ? Math.max(...first) : 0;
   if (f0 > 0 && mx > 0 && last > 0) { const r = mx / f0;
-    out.push(`The biggest number in this column is ${r.toFixed(1)}× the first column's (${m.times[0]})` +
+    out.push(`The biggest number in this column is ${r.toFixed(1)}× the first column's (${t12(m.times[0])})` +
       (r >= 1.1 ? ": charm speeds up as expiry gets closer." : r <= 0.9 ? ": smaller, as price has moved away from where the open interest sits." : ", about the same.")); }
-  return { time: m.times[last], spx, lines: out, hovered: j !== null && j !== undefined };
+  return { time: t12(m.times[last]), spx, lines: out, hovered: j !== null && j !== undefined };
 }
 
 function renderRead() {

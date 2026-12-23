@@ -57,7 +57,7 @@ const howWord = { with: "moved with the flow", against: "moved against the flow"
 function evLines(e, tk) {
   const k = KIND[e.kind], who = e.src && e.src !== tk ? e.src + " " : "";
   const after = e.move === null ? "price n/a" : e.done ? `${tk} next 15 min: ${signed(e.move)}` : `${tk} so far (${e.mins} min): ${signed(e.move)}`;
-  return [`${e.t} · ${who}${k.name} ${e.side}`, `${short(e.amt, true)} in 5 min · ${num(e.r, 1)}× usual`, after];
+  return [`${t12(e.t)} · ${who}${k.name} ${e.side}`, `${short(e.amt, true)} in 5 min · ${num(e.r, 1)}× usual`, after];
 }
 
 // Callout boxes in the bands above (flow leaning up: calls bought, puts sold) and below (leaning down) the candles, each
@@ -232,7 +232,7 @@ function renderStory() {
       h("div", { class: "bl-s mono" }, e.move === null ? "price n/a" : `${F.ticker} ${e.done ? "next 15 min" : `so far (${e.mins} min)`}: ${signed(e.move)}${e.done && e.how ? " · " + howWord[e.how] : ""}`)))) :
     h("div", { class: "scroll" }, h("table", { class: "ftable mono" },
       h("thead", {}, h("tr", {}, ["#", "Time", "Flow", "What", "Net in 5 min", "vs usual", `${F.ticker} then`, "15 min after", ""].map(x => h("th", {}, x)))),
-      h("tbody", {}, evs.map(e => h("tr", {}, [String(e.n), `${e.from}–${e.t}`, e.src + (e.flip < 0 ? " (flipped)" : ""), `${KIND[e.kind].name} ${e.side}`, short(e.amt, true), `${num(e.r, 1)}×`,
+      h("tbody", {}, evs.map(e => h("tr", {}, [String(e.n), t12r(e.from, e.t), e.src + (e.flip < 0 ? " (flipped)" : ""), `${KIND[e.kind].name} ${e.side}`, short(e.amt, true), `${num(e.r, 1)}×`,
         e.p0 === null || e.p0 === undefined ? "n/a" : num(e.p0, 2), e.move === null ? "n/a" : signed(e.move) + (e.done ? "" : ` (${e.mins} min so far)`),
         e.done && e.how ? howWord[e.how] : ""].map(x => h("td", {}, x)))))))));
   if (F.src === "all" && evs.length) {                     // each ticker side by side: how often the chart ticker followed
