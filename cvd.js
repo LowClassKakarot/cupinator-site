@@ -64,7 +64,7 @@ function render() {
   app.append(h("section", { class: "panel", id: "cvd-picker", "aria-label": "Pick a day" }));
   app.append(h("section", { class: "panel", id: "cvd-panel", "aria-label": "CVD chart" }));
   const f = v => v === null || v === undefined ? "–" : kfmt(v);
-  app.append(h("section", { class: "panel", "aria-label": "All days" },
+  app.append(h("section", { class: "panel", id: "cvd-all", "aria-label": "All days" },
     h("div", { class: "head" }, h("h2", {}, "All days"), h("span", { class: "sub" }, "Where each line ended the day · tap a day to open it")),
     h("div", { class: "scroll", style: "margin-top:8px" }, h("table", { id: "cvd-days", style: "width:100%;border-collapse:collapse;font-size:13px;min-width:520px" },
       h("thead", {}, h("tr", {}, ["Day", "SPX change", "ES CVD", "SPY CVD", "Options CVD"].map((t, k) =>

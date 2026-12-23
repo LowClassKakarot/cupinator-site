@@ -665,3 +665,9 @@ select.pick.npick:hover,select.pick.ppick:hover{border-color:#5a5a5a}
 #cvd-panel{transition:min-height .2s var(--ease)}
 @media (max-width:700px){.cvd-more{padding:12px}.cvd-togs{width:100%}.cvd-tog{flex:1;justify-content:center}.cvd-card{padding:12px}}
 @media (prefers-reduced-motion:reduce){.cvd-card{animation:none}.cvd-tip,.cvd-tog,.cvd-tog .plus,.cvd-xh{transition:none}}
+/* CVD page (2026-12-23, owner): black panels, green / red candles like a normal chart */
+:root{--cvd-up:#26a69a;--cvd-dn:#ef5350}
+#cvd-panel,#cvd-picker,#cvd-all{--panel:#000;--panel2:#000;background:#000;border-color:rgba(255,255,255,.09)}
+#cvd-panel .cvd-card,#cvd-panel .cvd-more{background:#000}
+#cvd-panel .cvd-tog[aria-pressed="true"]{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.08)}
+#cvd-panel .cvd-tog[aria-pressed="true"] .plus{background:rgba(255,255,255,.22)}
